@@ -1,0 +1,1933 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chess.es</title>
+<style>
+  :root {
+    --claro: #ffffff;
+    --oscuro: #000000;
+    --gris: #808080;
+    --tamano: min(90vw, 80vh, 640px);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: Georgia, "Times New Roman", serif;
+    background: var(--gris);
+  }
+
+  .pantalla {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .4s ease, visibility .4s;
+  }
+  .pantalla.activa { opacity: 1; visibility: visible; }
+
+  /* ---------- Pantalla de inicio ---------- */
+  #inicio, #aperturas {
+    background:
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 15%, rgba(0,0,0,.88) 100%),
+      conic-gradient(#171717 25%, #262626 0 50%, #171717 0 75%, #262626 0) 0 0 / 140px 140px;
+    animation: desplazar 90s linear infinite;
+  }
+  @keyframes desplazar { to { background-position: 0 0, 280px 140px; } }
+
+  /* Piezas decorativas que flotan detrás del panel */
+  .decoracion { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  .deco { position: absolute; animation: flotar 7s ease-in-out infinite alternate; }
+  .deco svg { width: 100%; height: 100%; display: block; }
+  .deco svg g { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.3); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .deco svg .ojo { fill: rgba(255,255,255,.3); stroke: none; }
+  @keyframes flotar { from { transform: translateY(-10px) rotate(-3deg); } to { transform: translateY(12px) rotate(3deg); } }
+
+  .panel {
+    position: relative;
+    z-index: 1;
+    background: linear-gradient(180deg, #101010, #050505);
+    color: var(--claro);
+    border: 1px solid rgba(255,255,255,.4);
+    outline: 1px solid rgba(255,255,255,.15);
+    outline-offset: 6px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.75);
+    padding: 2.2rem clamp(1.2rem, 5vw, 2.6rem) 1.6rem;
+    text-align: center;
+    width: min(92vw, 460px);
+  }
+  .pantalla.activa .panel { animation: entrada .6s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes entrada { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  .logo {
+    width: 5.2rem; height: 5.2rem;
+    margin: 0 auto 1rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 25%, #ffffff, #c9c9c9);
+    border: 3px solid #ffffff;
+    box-shadow: 0 0 0 4px #000000, 0 0 0 5px rgba(255,255,255,.55), 0 12px 34px rgba(255,255,255,.14);
+    display: grid;
+    place-items: center;
+  }
+  .logo svg { width: 78%; height: 78%; display: block; }
+  .logo svg g { fill: #000000; stroke: #000000; stroke-width: 2; stroke-linejoin: round; }
+  .logo svg .ojo { fill: #ffffff; stroke: none; }
+
+  .panel h1 {
+    margin: 0;
+    font-size: clamp(2.3rem, 9vw, 3.3rem);
+    font-weight: normal;
+    letter-spacing: .03em;
+    line-height: 1.1;
+  }
+  .panel h1 .dominio { color: #9a9a9a; font-style: italic; }
+  .panel p { margin: 0; color: #cfcfcf; }
+  .panel .lema { margin: .5rem 0 1.2rem; color: #b5b5b5; }
+  .separador { height: 1px; margin: 0 0 1.3rem; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); }
+
+  .menu { display: grid; gap: .8rem; }
+
+  button {
+    font: inherit;
+    font-size: 1.1rem;
+    padding: .8rem 1.5rem;
+    cursor: pointer;
+    background: var(--claro);
+    color: var(--oscuro);
+    border: 2px solid var(--claro);
+    transition: background .15s, color .15s, transform .1s;
+  }
+  button:hover, button:focus-visible {
+    background: var(--oscuro);
+    color: var(--claro);
+    outline: none;
+  }
+  button:active { transform: scale(.97); }
+
+  .panel .etiqueta { margin: 0; font-size: .78rem; letter-spacing: .24em; text-transform: uppercase; color: #8f8f8f; }
+
+  .elo { display: grid; gap: .35rem; margin-bottom: .7rem; justify-items: center; }
+  .elo output { font-size: 3.2rem; line-height: 1; letter-spacing: -.02em; }
+  .elo output small { font-size: .85rem; color: #8f8f8f; margin-left: .45rem; letter-spacing: .2em; }
+  .nivel {
+    display: inline-block;
+    padding: .18rem .9rem;
+    border: 1px solid rgba(255,255,255,.5);
+    border-radius: 999px;
+    font-size: .8rem;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+  }
+  .elo .extremos { display: flex; justify-content: space-between; width: 100%; font-size: .8rem; color: #8f8f8f; }
+
+  .elo input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    margin: 1rem 0 .3rem;
+    border-radius: 999px;
+    cursor: pointer;
+    background: linear-gradient(to right, var(--claro) var(--p, 28%), #3a3a3a var(--p, 28%));
+  }
+  .elo input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 26px; height: 26px;
+    background: var(--claro);
+    border: 5px solid #000000;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--claro), 0 3px 10px rgba(0,0,0,.7);
+  }
+  .elo input[type=range]::-moz-range-thumb {
+    width: 16px; height: 16px;
+    background: var(--claro);
+    border: 5px solid #000000;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--claro), 0 3px 10px rgba(0,0,0,.7);
+  }
+  .elo input[type=range]:focus-visible { outline: 2px solid var(--claro); outline-offset: 8px; }
+
+  .atajos { display: flex; gap: .45rem; justify-content: center; flex-wrap: wrap; margin-top: .7rem; }
+  .panel button.atajo {
+    font-size: .82rem;
+    padding: .35rem .85rem;
+    background: transparent;
+    color: #dddddd;
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 999px;
+  }
+  .panel button.atajo:hover, .panel button.atajo:focus-visible, .panel button.atajo.activo { background: var(--claro); color: var(--oscuro); border-color: var(--claro); }
+
+  .panel button { border-radius: 4px; letter-spacing: .04em; }
+  .panel button.principal {
+    font-size: 1.25rem;
+    padding: 1rem 1.5rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    box-shadow: 0 8px 26px rgba(255,255,255,.14);
+  }
+  .panel button.principal:hover, .panel button.principal:focus-visible { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(255,255,255,.28); }
+
+  button.secundario { background: transparent; color: var(--claro); }
+  button.secundario:hover, button.secundario:focus-visible {
+    background: var(--claro);
+    color: var(--oscuro);
+  }
+
+  .panel .rasgos { margin-top: 1.2rem; font-size: .8rem; color: #8f8f8f; line-height: 1.5; }
+  .panel .firma { margin-top: .9rem; font-size: .75rem; letter-spacing: .28em; text-transform: uppercase; color: #6f6f6f; }
+
+  /* ---------- Pantalla del tablero ---------- */
+  #juego {
+    gap: clamp(.6rem, 2vw, 1.5rem);
+    background:
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 25%, rgba(0,0,0,.82) 100%),
+      conic-gradient(#171717 25%, #222222 0 50%, #171717 0 75%, #222222 0) 0 0 / 120px 120px;
+  }
+  #juego.activa { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; }
+  #columna-tablero { display: grid; gap: .8rem; justify-items: center; width: var(--tamano); flex: none; }
+
+  /* Marco de madera con las coordenadas */
+  #marco {
+    width: var(--tamano);
+    height: var(--tamano);
+    display: grid;
+    grid-template-columns: 6% 88% 6%;
+    grid-template-rows: 6% 88% 6%;
+    background: linear-gradient(145deg, #6b4a31, #2e2016 55%, #46301f);
+    color: #d9c3a0;
+    border-radius: 8px;
+    box-shadow: 0 26px 60px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.1), inset 0 1px 0 rgba(255,255,255,.2);
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: bold;
+    font-size: clamp(.6rem, 2.2vmin, .95rem);
+    user-select: none;
+  }
+
+  .rotulos { display: grid; place-items: center; }
+  .rotulos.letras  { grid-template-columns: repeat(8, 1fr); }
+  .rotulos.numeros { grid-template-rows: repeat(8, 1fr); }
+
+  #tablero {
+    grid-column: 2;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    outline: 2px solid rgba(0,0,0,.6);
+    box-shadow: 0 0 0 3px rgba(255,255,255,.08);
+  }
+
+  .casilla.clara  { background-color: #f0d9b5; }
+  .casilla.oscura { background-color: #b58863; }
+  .casilla { cursor: pointer; display: grid; place-items: center; position: relative; }
+
+  .pieza { width: 84%; height: 84%; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
+  .pieza svg { width: 100%; height: 100%; display: block; }
+  .pieza.moviendo { position: relative; z-index: 5; will-change: transform; }
+  .pieza svg g {
+    fill: var(--relleno);
+    stroke: var(--trazo);
+    stroke-width: 3.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .pieza svg .ojo { fill: var(--trazo); stroke: none; }
+  .pieza.blanca { --relleno: #fbfbfb; --trazo: #1b1b1b; }
+  .pieza.negra  { --relleno: #1b1b1b; --trazo: #f5f5f5; }
+
+  /* Resaltados: última jugada, selección, jaque y sugerencia del entrenador */
+  .casilla:hover { box-shadow: inset 0 0 0 3px rgba(255,255,255,.6); }
+  .casilla.ultima { background-image: linear-gradient(rgba(255,214,10,.45), rgba(255,214,10,.45)); }
+  .casilla.seleccionada { background-image: linear-gradient(rgba(70,130,255,.5), rgba(70,130,255,.5)); }
+  .casilla.jaque { background-image: radial-gradient(circle, rgba(255,0,0,.95) 0%, rgba(231,76,60,.65) 38%, rgba(231,76,60,0) 72%); }
+  .casilla.sugerida { box-shadow: inset 0 0 0 4px #2ecc71, inset 0 0 20px rgba(46,204,113,.85); }
+
+  /* Marcas de movimientos posibles */
+  .casilla.destino::after, .casilla.captura::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .casilla.destino::after { width: 28%; height: 28%; background: rgba(20, 20, 20, .3); }
+  .casilla.captura::after { width: 88%; height: 88%; border: 5px solid rgba(200, 50, 40, .7); }
+
+  button:disabled { opacity: .4; cursor: default; }
+
+  #btn-musica {
+    position: fixed;
+    top: .6rem;
+    right: .6rem;
+    z-index: 20;
+    font-size: .85rem;
+    padding: .4rem .8rem;
+    background: rgba(0,0,0,.65);
+    color: #f1f1f1;
+    border: 1px solid rgba(255,255,255,.4);
+    border-radius: 999px;
+    backdrop-filter: blur(4px);
+  }
+  #btn-musica:hover, #btn-musica:focus-visible { background: #ffffff; color: #000000; border-color: #ffffff; }
+  @media (max-width: 600px) {
+    #btn-musica { top: .3rem; right: .3rem; font-size: .72rem; padding: .3rem .55rem; }
+  }
+
+  /* Tarjeta del entrenador */
+  #zona-entrenador {
+    width: clamp(150px, 28vw, 290px);
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem clamp(.6rem, 1.5vw, 1rem) 1.1rem;
+    background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.55);
+  }
+  #personaje { flex: none; width: clamp(5rem, 12vw, 9rem); height: clamp(5rem, 12vw, 9rem); filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
+  #personaje svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  #personaje .boca, #personaje .ceja { display: none; fill: none; stroke: #222; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  #personaje .boca-feliz { fill: #fff; }
+  #personaje[data-animo="feliz"]   .boca-feliz,   #personaje[data-animo="feliz"]   .ceja-feliz,
+  #personaje[data-animo="normal"]  .boca-normal,  #personaje[data-animo="normal"]  .ceja-normal,
+  #personaje[data-animo="triste"]  .boca-triste,  #personaje[data-animo="triste"]  .ceja-triste { display: block; }
+  #personaje .boca-habla { display: none; transform-box: fill-box; transform-origin: center; stroke: #222; stroke-width: 2.5; }
+  #personaje.hablando .boca { display: none !important; }
+  #personaje.hablando .boca-habla { display: block; animation: hablar .22s ease-in-out infinite alternate; }
+  @keyframes hablar { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+  #personaje .ojos { transform-box: fill-box; transform-origin: center; animation: parpadeo 4.5s infinite; }
+  @keyframes parpadeo { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
+  #personaje.hablando svg { animation: rebote .45s ease-in-out infinite alternate; }
+  @keyframes rebote { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+  #personaje.cambio svg { animation: aparece .4s ease-out; }
+  @keyframes aparece { from { transform: scale(.6) rotate(-8deg); opacity: .2; } to { transform: none; opacity: 1; } }
+  #nombre-personaje { font-weight: bold; font-size: .95rem; letter-spacing: .12em; text-transform: uppercase; color: #f1f1f1; margin-top: -.5rem; text-align: center; min-height: 1.2em; }
+  #entrenador {
+    position: relative;
+    width: 100%;
+    min-height: 5.5em;
+    max-height: 55vh;
+    overflow-y: auto;
+    padding: .7rem .9rem;
+    background: #ffffff;
+    color: #111111;
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0,0,0,.45);
+    font-size: clamp(.75rem, 1.3vw, .92rem);
+    line-height: 1.4;
+    text-align: left;
+  }
+  #entrenador::before {
+    content: "";
+    position: absolute;
+    left: calc(50% - 8px); top: -8px;
+    border: 8px solid transparent;
+    border-bottom: 8px solid #ffffff;
+    border-top: 0;
+  }
+  #entrenador ul { margin: .3rem 0; padding-left: 1.1rem; }
+  #entrenador li { margin: .35rem 0; }
+  #entrenador p { margin: .25rem 0; }
+  #entrenador .veredicto { font-weight: bold; font-size: 1rem; }
+  .veredicto.mejor, .veredicto.buena { color: #1e8449; }
+  .veredicto.imprecision { color: #b9770e; }
+  .veredicto.error { color: #c0392b; }
+  .veredicto.grave { color: #922b21; }
+  #ajustes-voz { width: 100%; display: grid; gap: .5rem; }
+  #ajustes-voz button { font-size: clamp(.7rem, 1.2vw, .85rem); padding: .45rem .6rem; }
+  #juego[data-modo="estudio"] #zona-entrenador,
+  #juego[data-modo="estudio"] .marcador { display: none; }
+
+  /* Capturas y puntos de cada bando */
+  .marcador {
+    width: var(--tamano);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+    min-height: 2.6rem;
+    padding: .35rem .8rem;
+    background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 8px;
+    color: #f1f1f1;
+    font-size: 1.05rem;
+    line-height: 1.2;
+  }
+  .marcador b { font-size: 1.05rem; letter-spacing: .06em; text-transform: uppercase; }
+  .marcador .grupo { display: flex; align-items: center; gap: .15rem; }
+  .marcador .grupo.vacio { opacity: .4; }
+  .marcador .ico { width: 1.9rem; height: 1.9rem; display: inline-block; }
+  .marcador .ico svg { width: 100%; height: 100%; display: block; }
+  .marcador .ico svg g { fill: var(--relleno); stroke: var(--trazo); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+  .marcador .ico svg .ojo { fill: var(--trazo); stroke: none; }
+  .marcador .ico.blanca { --relleno: #fbfbfb; --trazo: #1b1b1b; }
+  .marcador .ico.negra  { --relleno: #1b1b1b; --trazo: #f5f5f5; }
+  .marcador .cuadro { min-width: 1.6rem; height: 1.6rem; padding: 0 .25rem; display: grid; place-items: center; background: #1c1c1c; color: #ffffff; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; font-family: Arial, sans-serif; font-weight: bold; font-size: .9rem; }
+  .marcador .pts { font-weight: bold; margin-left: auto; color: #f2c230; }
+  #juego[data-modo="partida"] { --tamano: min(62vw, 58vh, 580px); }
+
+  #aperturas .panel { max-height: 94vh; overflow-y: auto; }
+  #aperturas h1 { font-size: clamp(2rem, 7.5vw, 2.7rem); }
+  .apertura { display: flex; justify-content: space-between; align-items: center; gap: .8rem; text-align: left; font-size: 1.05rem; padding: .75rem 1rem; }
+  .apertura small { display: inline-flex; align-items: center; gap: .45rem; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; opacity: .85; }
+  .apertura small::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; border: 2px solid currentColor; background: #ffffff; }
+  .apertura.negras small::before { background: #000000; }
+
+  #nota { margin: 0; width: var(--tamano); text-align: center; color: #e6e6e6; font-size: .95rem; line-height: 1.4; min-height: 2.7em; }
+  #juego[data-modo="partida"] #nota,
+  #juego[data-modo="partida"] #acciones-estudio,
+  #juego[data-modo="estudio"] #acciones-partida { display: none; }
+  #juego[data-modo="estudio"] { --tamano: min(90vw, 62vh, 600px); }
+  .pantalla { overflow-y: auto; }
+
+  .acciones { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+
+  #info {
+    margin: 0;
+    width: var(--tamano);
+    min-height: 2.4rem;
+    padding: .5rem 1rem;
+    display: grid;
+    place-items: center;
+    text-align: center;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 8px;
+    color: #f4f4f4;
+    font-size: 1.05rem;
+  }
+
+  #juego button {
+    justify-self: center;
+    font-size: .95rem;
+    padding: .6rem 1.1rem;
+    background: rgba(255,255,255,.08);
+    color: #f1f1f1;
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 6px;
+  }
+  #juego button:hover, #juego button:focus-visible { background: #ffffff; color: #000000; border-color: #ffffff; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+    #personaje.hablando .boca-habla, #personaje .ojos, #personaje.hablando svg, #personaje.cambio svg { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<button id="btn-musica" aria-pressed="true">♪ Música: activada</button>
+
+<!-- Pantalla de inicio -->
+<section id="inicio" class="pantalla activa">
+  <div class="decoracion" aria-hidden="true"></div>
+  <div class="panel">
+    <div class="logo" id="logo-menu" aria-hidden="true"></div>
+    <h1>chess<span class="dominio">.es</span></h1>
+    <p class="lema">Aprende, juega y mejora tu ajedrez</p>
+    <div class="separador"></div>
+    <div class="menu">
+      <p class="etiqueta" id="etiqueta-nivel">Nivel del rival</p>
+      <div class="elo">
+        <output id="valor-elo" for="barra-elo">800<small>ELO</small></output>
+        <span class="nivel" id="nombre-nivel">Aficionado</span>
+        <input type="range" id="barra-elo" min="1" max="2850" step="1" value="800" aria-labelledby="etiqueta-nivel">
+        <div class="extremos"><span>1</span><span>2850</span></div>
+        <div class="atajos">
+          <button type="button" class="atajo" data-elo="400">Fácil</button>
+          <button type="button" class="atajo" data-elo="1000">Medio</button>
+          <button type="button" class="atajo" data-elo="1800">Difícil</button>
+          <button type="button" class="atajo" data-elo="2500">Maestro</button>
+        </div>
+      </div>
+      <button id="btn-jugar" class="principal">Jugar</button>
+      <button id="btn-aperturas" class="secundario">Aprender aperturas</button>
+    </div>
+    <p class="rasgos">Entrenador con voz · Aperturas paso a paso · Tablas completas</p>
+    <p class="firma">By Krazixx</p>
+  </div>
+</section>
+
+<!-- Lista de aperturas -->
+<section id="aperturas" class="pantalla">
+  <div class="decoracion" aria-hidden="true"></div>
+  <div class="panel">
+    <h1>Aperturas</h1>
+    <p class="lema">Elige una y mírala paso a paso.</p>
+    <div class="separador"></div>
+    <div class="menu" id="lista-aperturas"></div>
+    <button id="btn-volver-menu" class="secundario" style="margin-top:.8rem; width:100%">Volver</button>
+  </div>
+</section>
+
+<!-- Pantalla del tablero -->
+<section id="juego" class="pantalla">
+  <div id="columna-tablero">
+  <div class="marcador" id="marcador-rival" aria-live="polite"></div>
+  <div id="marco">
+    <div class="rotulos letras"  id="letras-arriba"  style="grid-column:2;grid-row:1"></div>
+    <div class="rotulos numeros" id="numeros-izq"    style="grid-column:1;grid-row:2"></div>
+    <div id="tablero" aria-label="Tablero de ajedrez"></div>
+    <div class="rotulos numeros" id="numeros-der"    style="grid-column:3;grid-row:2"></div>
+    <div class="rotulos letras"  id="letras-abajo"   style="grid-column:2;grid-row:3"></div>
+  </div>
+  <div class="marcador" id="marcador-tu" aria-live="polite"></div>
+  <p id="info">Haz clic en una casilla</p>
+  <p id="nota"></p>
+  <div class="acciones" id="acciones-partida">
+    <button id="btn-nueva">Nueva partida</button>
+    <button id="btn-tablas">Ofrecer tablas</button>
+    <button id="btn-reclamar" hidden>Reclamar tablas</button>
+    <button id="btn-menu">Volver al inicio</button>
+  </div>
+  <div class="acciones" id="acciones-estudio">
+    <button id="btn-ant">Anterior</button>
+    <button id="btn-play">Reproducir</button>
+    <button id="btn-sig">Siguiente</button>
+    <button id="btn-lista">Volver a aperturas</button>
+  </div>
+  </div>
+  <div id="zona-entrenador">
+    <div id="personaje" data-animo="feliz" aria-hidden="true"></div>
+    <div id="nombre-personaje"></div>
+    <div id="entrenador" aria-live="polite"></div>
+    <div id="ajustes-voz">
+      <button id="btn-voz">Voz: activada</button>
+      <button id="btn-cambiar-voz">Cambiar voz</button>
+    </div>
+  </div>
+</section>
+
+<script id="motor" type="text/plain">
+  // ---------- Reglas ----------
+  const FILA_TRASERA = 'RNBQKBNR';
+  const DIR_TORRE = [[1,0],[-1,0],[0,1],[0,-1]];
+  const DIR_ALFIL = [[1,1],[1,-1],[-1,1],[-1,-1]];
+  const SALTOS = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+  const dentro = (f, c) => f >= 0 && f < 8 && c >= 0 && c < 8;
+  const otro = color => color === 'blanca' ? 'negra' : 'blanca';
+  
+  function posicionInicial() {
+    const b = Array.from({ length: 8 }, () => Array(8).fill(null));
+    for (let c = 0; c < 8; c++) {
+      b[0][c] = { tipo: FILA_TRASERA[c], color: 'negra' };
+      b[1][c] = { tipo: 'P', color: 'negra' };
+      b[6][c] = { tipo: 'P', color: 'blanca' };
+      b[7][c] = { tipo: FILA_TRASERA[c], color: 'blanca' };
+    }
+    return b;
+  }
+
+  // Movimientos sin comprobar si el propio rey queda en jaque
+  function generar(b, f, c) {
+    const p = b[f][c], res = [];
+    const vale = (f2, c2) => dentro(f2, c2) && (!b[f2][c2] || b[f2][c2].color !== p.color);
+    const deslizar = dirs => {
+      for (const [df, dc] of dirs) {
+        let f2 = f + df, c2 = c + dc;
+        while (dentro(f2, c2)) {
+          const o = b[f2][c2];
+          if (!o) res.push([f2, c2]);
+          else { if (o.color !== p.color) res.push([f2, c2]); break; }
+          f2 += df; c2 += dc;
+        }
+      }
+    };
+
+    if (p.tipo === 'P') {
+      const d = p.color === 'blanca' ? -1 : 1;
+      const filaInicial = p.color === 'blanca' ? 6 : 1;
+      if (dentro(f + d, c) && !b[f + d][c]) {
+        res.push([f + d, c]);
+        if (f === filaInicial && !b[f + 2 * d][c]) res.push([f + 2 * d, c]);
+      }
+      for (const dc of [-1, 1]) {
+        const f2 = f + d, c2 = c + dc;
+        if (dentro(f2, c2) && b[f2][c2] && b[f2][c2].color !== p.color) res.push([f2, c2]);
+      }
+    } else if (p.tipo === 'N') {
+      for (const [df, dc] of SALTOS) if (vale(f + df, c + dc)) res.push([f + df, c + dc]);
+    } else if (p.tipo === 'K') {
+      for (const [df, dc] of [...DIR_TORRE, ...DIR_ALFIL]) if (vale(f + df, c + dc)) res.push([f + df, c + dc]);
+      // Enroque: rey y torre sin mover, casillas libres y sin ataques sobre el recorrido del rey
+      if (!p.movida && c === 4 && f === (p.color === 'blanca' ? 7 : 0)) {
+        const rival = otro(p.color);
+        const torre = col => { const t = b[f][col]; return t && t.tipo === 'R' && t.color === p.color && !t.movida; };
+        const libre = cols => cols.every(x => !b[f][x]);
+        const segura = cols => cols.every(x => !casillaAtacada(b, f, x, rival));
+        if (torre(7) && libre([5, 6]) && segura([4, 5, 6])) res.push([f, 6]);
+        if (torre(0) && libre([1, 2, 3]) && segura([4, 3, 2])) res.push([f, 2]);
+      }
+    } else {
+      if (p.tipo !== 'B') deslizar(DIR_TORRE);
+      if (p.tipo !== 'R') deslizar(DIR_ALFIL);
+    }
+    return res;
+  }
+
+  // ¿Está la casilla (f, c) atacada por alguna pieza del color "por"?
+  function casillaAtacada(b, f, c, por) {
+    const d = por === 'blanca' ? 1 : -1;
+    for (const dc of [-1, 1]) {
+      const p = dentro(f + d, c + dc) && b[f + d][c + dc];
+      if (p && p.color === por && p.tipo === 'P') return true;
+    }
+    for (const [df, dc] of SALTOS) {
+      const p = dentro(f + df, c + dc) && b[f + df][c + dc];
+      if (p && p.color === por && p.tipo === 'N') return true;
+    }
+    for (const [df, dc] of [...DIR_TORRE, ...DIR_ALFIL]) {
+      const recto = DIR_TORRE.some(([x, y]) => x === df && y === dc);
+      let f2 = f + df, c2 = c + dc, paso = 1;
+      while (dentro(f2, c2)) {
+        const p = b[f2][c2];
+        if (p) {
+          if (p.color === por) {
+            if (p.tipo === 'Q' || (recto && p.tipo === 'R') || (!recto && p.tipo === 'B')) return true;
+            if (paso === 1 && p.tipo === 'K') return true;
+          }
+          break;
+        }
+        f2 += df; c2 += dc; paso++;
+      }
+    }
+    return false;
+  }
+
+  function reyEnJaque(b, color) {
+    for (let f = 0; f < 8; f++) for (let c = 0; c < 8; c++) {
+      const p = b[f][c];
+      if (p && p.tipo === 'K' && p.color === color) return casillaAtacada(b, f, c, otro(color));
+    }
+    return false;
+  }
+
+  // Devuelve un tablero nuevo con el movimiento hecho (corona dama y mueve la torre al enrocar)
+  function aplicar(b, f, c, f2, c2) {
+    const nb = b.map(fila => fila.slice());
+    let p = nb[f][c];
+    if (p.tipo === 'P' && (f2 === 0 || f2 === 7)) p = { tipo: 'Q', color: p.color };
+    p = { ...p, movida: true };
+    // Enroque: el rey se mueve dos casillas y la torre salta al otro lado
+    if (p.tipo === 'K' && Math.abs(c2 - c) === 2) {
+      const desde = c2 > c ? 7 : 0, hasta = c2 > c ? 5 : 3;
+      nb[f][hasta] = { ...nb[f][desde], movida: true };
+      nb[f][desde] = null;
+    }
+    nb[f2][c2] = p;
+    nb[f][c] = null;
+    return nb;
+  }
+
+  function legales(b, f, c) {
+    const color = b[f][c].color;
+    return generar(b, f, c).filter(([f2, c2]) => !reyEnJaque(aplicar(b, f, c, f2, c2), color));
+  }
+
+  function hayMovimientos(b, color) {
+    for (let f = 0; f < 8; f++) for (let c = 0; c < 8; c++) {
+      if (b[f][c] && b[f][c].color === color && legales(b, f, c).length) return true;
+    }
+    return false;
+  }
+
+  // ---------- Rival: motor sencillo cuya fuerza depende del ELO ----------
+  const VALOR = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+
+  function todasLegales(b, color) {
+    const r = [];
+    for (let f = 0; f < 8; f++) for (let c = 0; c < 8; c++) {
+      if (b[f][c] && b[f][c].color === color) {
+        for (const [f2, c2] of legales(b, f, c)) r.push([f, c, f2, c2]);
+      }
+    }
+    return r;
+  }
+
+  // Valoración desde el punto de vista de las blancas: material + colocación sencilla
+  function evaluar(b) {
+    let total = 0, damas = 0, reyFuera = 0;
+    for (let f = 0; f < 8; f++) for (let c = 0; c < 8; c++) {
+      const p = b[f][c];
+      if (!p) continue;
+      const signo = p.color === 'blanca' ? 1 : -1;
+      const traseraPropia = p.color === 'blanca' ? 7 : 0;
+      let v = VALOR[p.tipo];
+      const centro = 7 - (Math.abs(f - 3.5) + Math.abs(c - 3.5));
+      if (p.tipo === 'N' || p.tipo === 'B') v += centro * 6 + (f !== traseraPropia ? 15 : 0);
+      else if (p.tipo === 'Q') { v += centro * 2; damas++; }
+      else if (p.tipo === 'P') {
+        const avance = p.color === 'blanca' ? 6 - f : f - 1;
+        v += (c === 0 || c === 7) ? avance * 3 : avance * 8 + ((c === 3 || c === 4) ? avance * 4 : 0);
+      } else if (p.tipo === 'K') {
+        if (f !== traseraPropia) reyFuera += signo;
+        else if (c <= 2 || c >= 6) v += 30; // rey enrocado
+      }
+      total += signo * v;
+    }
+    // Con damas en el tablero, un rey fuera de su fila inicial está expuesto
+    if (damas > 0) total -= reyFuera * 40;
+    return total;
+  }
+
+  // Capturar piezas valiosas con piezas baratas se prueba primero (poda mejor)
+  function puntuarJugada(b, m) {
+    const victima = b[m[2]][m[3]];
+    return victima ? VALOR[victima.tipo] * 10 - VALOR[b[m[0]][m[1]].tipo] : 0;
+  }
+
+  let limiteTiempo = Infinity, nodos = 0;
+  function controlTiempo() {
+    if ((++nodos & 511) === 0 && Date.now() > limiteTiempo) throw 'tiempo';
+  }
+
+  function quiescencia(b, color, alpha, beta, q) {
+    controlTiempo();
+    const base = evaluar(b) * (color === 'blanca' ? 1 : -1);
+    if (q === 0 || base >= beta) return base;
+    if (base > alpha) alpha = base;
+    const capturas = todasLegales(b, color)
+      .filter(m => b[m[2]][m[3]])
+      .sort((x, y) => puntuarJugada(b, y) - puntuarJugada(b, x));
+    for (const m of capturas) {
+      const v = -quiescencia(aplicar(b, ...m), otro(color), -beta, -alpha, q - 1);
+      if (v >= beta) return v;
+      if (v > alpha) alpha = v;
+    }
+    return alpha;
+  }
+
+  function negamax(b, color, prof, alpha, beta, ply) {
+    controlTiempo();
+    if (prof === 0) return quiescencia(b, color, alpha, beta, 3);
+    const jugadas = todasLegales(b, color);
+    if (!jugadas.length) return reyEnJaque(b, color) ? -30000 + ply : 0;
+    jugadas.sort((x, y) => puntuarJugada(b, y) - puntuarJugada(b, x));
+    for (const m of jugadas) {
+      const v = -negamax(aplicar(b, ...m), otro(color), prof - 1, -beta, -alpha, ply + 1);
+      if (v >= beta) return v;
+      if (v > alpha) alpha = v;
+    }
+    return alpha;
+  }
+
+  // ---------- Libro de aperturas del rival (juega con las negras) ----------
+  // Cada línea son jugadas seguidas (blancas, negras, blancas...) en coordenadas.
+  const LINEAS_LIBRO = [
+    ['Apertura italiana', 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d4 e5d4 c3d4 c5b4'],
+    ['Apertura italiana (dos caballos)', 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5 c6a5'],
+    ['Apertura española', 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6'],
+    ['Apertura española (cuatro caballos)', 'e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 b1c3 f8b4'],
+    ['Apertura escocesa', 'e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6 e4e5 d8e7 d1e2 f6d5'],
+    ['Apertura escocesa', 'e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 f8c5 d4b3 c5b6'],
+    ['Defensa Petrov', 'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5 f1d3 b8c6'],
+    ['Apertura de alfil', 'e2e4 e7e5 f1c4 g8f6 d2d3 c7c6 g1f3 d7d5 c4b3 f8e7'],
+    ['Apertura vienesa', 'e2e4 e7e5 b1c3 g8f6 f2f4 d7d5 f4e5 f6e4 g1f3 f8e7'],
+    ['Gambito de rey', 'e2e4 e7e5 f2f4 e5f4 g1f3 d7d6 d2d4 g7g5 h2h4 g5g4'],
+    ['Partida del centro', 'e2e4 e7e5 d2d4 e5d4 d1d4 b8c6 d4e3 g8f6 b1c3 f8b4'],
+    ['Defensa siciliana (Najdorf)', 'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6'],
+    ['Defensa siciliana (clásica)', 'e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 d7d6'],
+    ['Defensa siciliana (Kan)', 'e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 a7a6'],
+    ['Defensa siciliana (cerrada)', 'e2e4 c7c5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7'],
+    ['Defensa francesa (clásica)', 'e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7 g5e7 d8e7'],
+    ['Defensa francesa (avance)', 'e2e4 e7e6 d2d4 d7d5 e4e5 c7c5 c2c3 b8c6 g1f3 d8b6'],
+    ['Defensa francesa (Winawer)', 'e2e4 e7e6 d2d4 d7d5 b1c3 f8b4 e4e5 c7c5 a2a3 b4c3 b2c3 g8e7'],
+    ['Defensa francesa (cambio)', 'e2e4 e7e6 d2d4 d7d5 e4d5 e6d5 g1f3 g8f6 f1d3 f8d6'],
+    ['Defensa Caro-Kann (clásica)', 'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5 e4g3 f5g6 h2h4 h7h6'],
+    ['Defensa Caro-Kann (avance)', 'e2e4 c7c6 d2d4 d7d5 e4e5 c8f5 g1f3 e7e6 f1e2 c6c5'],
+    ['Defensa Caro-Kann (cambio)', 'e2e4 c7c6 d2d4 d7d5 e4d5 c6d5 c2c4 g8f6 b1c3 e7e6'],
+    ['Defensa escandinava', 'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6 g1f3 c7c6'],
+    ['Defensa Pirc', 'e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 g1f3 f8g7'],
+    ['Defensa Alekhine', 'e2e4 g8f6 e4e5 f6d5 d2d4 d7d6 g1f3 c8g4'],
+    ['Gambito de dama aceptado', 'd2d4 d7d5 c2c4 d5c4 g1f3 g8f6 e2e3 e7e6 f1c4 c7c5'],
+    ['Gambito de dama rehusado', 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 h7h6'],
+    ['Defensa eslava', 'd2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4 a2a4 c8f5'],
+    ['Sistema Londres', 'd2d4 d7d5 c1f4 g8f6 e2e3 c7c5 c2c3 b8c6 b1d2 d8b6'],
+    ['Defensa Nimzoindia', 'd2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 c7c5 f1d3 b8c6'],
+    ['Defensa india de rey', 'd2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 b8d7'],
+    ['Defensa india de dama', 'd2d4 g8f6 c2c4 e7e6 g1f3 b7b6 g2g3 c8b7 f1g2 f8e7'],
+    ['Defensa india', 'd2d4 g8f6 g1f3 e7e6 c2c4 d7d5 b1c3 f8e7 c1g5 h7h6'],
+    ['Apertura Réti', 'g1f3 d7d5 d2d4 g8f6 c2c4 e7e6 b1c3 f8e7'],
+    ['Apertura Réti (india)', 'g1f3 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6'],
+    ['Apertura inglesa', 'c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 g2g3 d7d5 c4d5 f6d5'],
+    ['Apertura inglesa (simétrica)', 'c2c4 g8f6 b1c3 e7e6 g1f3 d7d5 d2d4 f8e7']
+  ];
+
+  const MAPA_LIBRO = {};
+  LINEAS_LIBRO.forEach(([nombre, texto]) => {
+    const jug = texto.split(' ');
+    for (let j = 1; j < jug.length; j += 2) {           // j impar = jugada de las negras
+      const clave = jug.slice(0, j).join(' ');
+      (MAPA_LIBRO[clave] = MAPA_LIBRO[clave] || []).push({ mov: jug[j], nombre });
+    }
+  });
+
+  // Devuelve [f, c, f2, c2, nombre] si la partida sigue el libro, o null
+  function jugadaDeLibro(historial, nivel) {
+    const maxPlies = nivel < 500 ? 2 : nivel < 1000 ? 4 : nivel < 1600 ? 8 : nivel < 2200 ? 14 : 30;
+    if (!historial || historial.length >= maxPlies) return null;
+    const opciones = MAPA_LIBRO[historial.join(' ')];
+    if (!opciones) return null;
+    const o = opciones[Math.floor(Math.random() * opciones.length)]; // las líneas más repetidas pesan más
+    const t = o.mov;
+    return [8 - Number(t[1]), 'abcdefgh'.indexOf(t[0]), 8 - Number(t[3]), 'abcdefgh'.indexOf(t[2]), o.nombre];
+  }
+
+  // Cuanto más bajo el ELO: menos profundidad, más "ruido" en la valoración y más jugadas al azar
+  function elegirJugada(b, color, nivel, historial) {
+    const raiz = todasLegales(b, color);
+    if (!raiz.length) return null;
+
+    // 1) Si la partida sigue una apertura conocida, el rival la juega
+    const lib = jugadaDeLibro(historial, nivel);
+    if (lib && raiz.some(x => x[0] === lib[0] && x[1] === lib[1] && x[2] === lib[2] && x[3] === lib[3])) return lib;
+
+    const pAzar = Math.max(0, (1100 - nivel) / 1100) * 0.5;
+    if (Math.random() < pAzar) return raiz[Math.floor(Math.random() * raiz.length)];
+
+    raiz.sort((x, y) => puntuarJugada(b, y) - puntuarJugada(b, x));
+
+    // Nivel alto: profundidad creciente con límite de tiempo (de 1 s a 3 s según el ELO)
+    if (nivel >= 2000) {
+      limiteTiempo = Date.now() + 1000 + (nivel - 2000) / 850 * 2000;
+      let mejor = raiz[0];
+      try {
+        for (let prof = 1; prof <= 8; prof++) {
+          let mejorProf = raiz[0], mejorV = -Infinity;
+          for (const m of raiz) {
+            const v = -negamax(aplicar(b, ...m), otro(color), prof - 1, -Infinity, -mejorV, 1);
+            if (v > mejorV) { mejorV = v; mejorProf = m; }
+          }
+          mejor = mejorProf;
+          raiz.splice(raiz.indexOf(mejor), 1);
+          raiz.unshift(mejor); // la mejor jugada se prueba primero en la siguiente vuelta
+          if (mejorV > 29000) break; // mate encontrado
+        }
+      } catch (e) {
+        if (e !== 'tiempo') throw e;
+      }
+      limiteTiempo = Infinity;
+      return mejor;
+    }
+
+    // Nivel bajo o medio: profundidad fija y "ruido" que provoca errores
+    const prof = nivel < 700 ? 1 : nivel < 1400 ? 2 : 3;
+    const ruido = (2000 - nivel) / 2000 * 250;
+    let mejor = raiz[0], mejorV = -Infinity;
+    for (const m of raiz) {
+      let v = -negamax(aplicar(b, ...m), otro(color), prof - 1, -Infinity, Infinity, 1);
+      v += (Math.random() + Math.random() + Math.random() - 1.5) * 2 * ruido;
+      if (v > mejorV) { mejorV = v; mejor = m; }
+    }
+    return mejor;
+  }
+
+
+  // ---------- Entrenador: explica cada jugada del jugador ----------
+  // Elige una frase al azar sin repetir la última que usó con esa misma clave
+  const _ultimaFrase = {};
+  function elige(clave, opciones) {
+    let i;
+    do { i = Math.floor(Math.random() * opciones.length); } while (opciones.length > 1 && i === _ultimaFrase[clave]);
+    _ultimaFrase[clave] = i;
+    return opciones[i];
+  }
+
+  const NOMBRE = { P: 'peón', N: 'caballo', B: 'alfil', R: 'torre', Q: 'dama', K: 'rey' };
+  const ARTICULO = { P: 'el', N: 'el', B: 'el', R: 'la', Q: 'la', K: 'el' };
+  const conArticulo = p => ARTICULO[p.tipo] + ' ' + NOMBRE[p.tipo];
+  const nombreCasilla = (f, c) => 'abcdefgh'[c] + (8 - f);
+  const mayus = t => t.charAt(0).toUpperCase() + t.slice(1);
+
+  function describir(b, m, color) {
+    const p = b[m[0]][m[1]], v = b[m[2]][m[3]];
+    let t = mayus(NOMBRE[p.tipo]) + ' ' + nombreCasilla(m[0], m[1]) + ' → ' + nombreCasilla(m[2], m[3]);
+    if (v) t += ', captura ' + conArticulo(v);
+    const despues = aplicar(b, ...m);
+    if (reyEnJaque(despues, otro(color))) t += hayMovimientos(despues, otro(color)) ? ', da jaque' : ', jaque mate';
+    return t;
+  }
+
+  // Por qué es buena una jugada (en pocas palabras)
+  function motivo(b, m, color) {
+    const p = b[m[0]][m[1]], v = b[m[2]][m[3]];
+    const despues = aplicar(b, ...m);
+    const jaque = reyEnJaque(despues, otro(color));
+    if (jaque && !hayMovimientos(despues, otro(color))) return 'da jaque mate';
+    if (p.tipo === 'K' && Math.abs(m[3] - m[1]) === 2) return 'enroca y pone el rey a salvo';
+    if (v) return 'gana material';
+    if (jaque) return 'pone al rival en jaque';
+    if ((p.tipo === 'N' || p.tipo === 'B') && (m[0] === 0 || m[0] === 7)) return 'saca una pieza al juego';
+    if (p.tipo === 'P' && (m[3] === 3 || m[3] === 4) && (m[2] === 3 || m[2] === 4)) return 'ocupa el centro';
+    return 'mejora tu posición';
+  }
+
+  // Compara la jugada hecha con la mejor que encuentra el motor (3 jugadas de profundidad)
+  function analizarJugada(b, color, m) {
+    limiteTiempo = Date.now() + 2500;
+    try {
+      const rival = otro(color);
+      const raiz = todasLegales(b, color).sort((x, y) => puntuarJugada(b, y) - puntuarJugada(b, x));
+      const jv = -negamax(aplicar(b, ...m), rival, 2, -Infinity, Infinity, 1);
+      let mejor = raiz[0], mejorV = -Infinity;
+      for (const x of raiz) {
+        const v = -negamax(aplicar(b, ...x), rival, 2, -Infinity, -mejorV, 1);
+        if (v > mejorV) { mejorV = v; mejor = x; }
+      }
+      const perdida = Math.max(0, mejorV - jv);
+      if (perdida <= 10) mejor = m;
+
+      const nivel = perdida <= 10 ? 'mejor' : perdida < 50 ? 'buena' : perdida < 130 ? 'imprecision' : perdida < 300 ? 'error' : 'grave';
+      const titulos = {
+        mejor: ['¡Mejor jugada!', '¡Jugadón!', '¡Perfecto!', '¡Justo la que tocaba!', '¡Muy bien visto!'],
+        buena: ['Buena jugada', 'Bien jugado', 'Jugada sólida', 'Correcto'],
+        imprecision: ['Imprecisión', 'Había algo mejor', 'No es la más precisa', 'Se podía afinar'],
+        error: ['Error', 'Ojo, eso es un error', 'Eso no era lo mejor', 'Cuidado, error'],
+        grave: ['Error grave', '¡Cuidado, error grave!', 'Eso es un fallo gordo', 'Uy, eso duele']
+      };
+      const lineas = [];
+      const p = b[m[0]][m[1]];
+
+      if (nivel === 'mejor') {
+        const mv = motivo(b, m, color);
+        lineas.push(elige('mejor_txt', [
+          'Es lo mejor que había: ' + mv + '.',
+          'No había nada mejor: ' + mv + '.',
+          'Exacto, ' + mv + '.',
+          'Muy buena elección, ' + mv + '.'
+        ]));
+      } else {
+        // 1) ¿Qué puede hacer el rival después de tu jugada?
+        const despues = aplicar(b, ...m);
+        let r = null, rv = -Infinity;
+        for (const x of todasLegales(despues, rival).sort((x, y) => puntuarJugada(despues, y) - puntuarJugada(despues, x))) {
+          const v = -negamax(aplicar(despues, ...x), color, 1, -Infinity, -rv, 2);
+          if (v > rv) { rv = v; r = x; }
+        }
+        if (r) {
+          const tras = aplicar(despues, ...r);
+          const capturada = despues[r[2]][r[3]], atacante = despues[r[0]][r[1]];
+          if (reyEnJaque(tras, color) && !hayMovimientos(tras, color)) {
+            const A = conArticulo(atacante), Q = nombreCasilla(r[2], r[3]);
+            lineas.push(elige('mate_txt', [
+              'Fallo: después de tu jugada el rival puede darte jaque mate con ' + A + ' en ' + Q + '.',
+              'Cuidado: ahora el rival te da jaque mate con ' + A + ' en ' + Q + '.',
+              'Con esa jugada permites que el rival te dé mate con ' + A + ' en ' + Q + '.'
+            ]));
+          } else if (capturada && VALOR[capturada.tipo] >= 100) {
+            const recuperable = casillaAtacada(tras, r[2], r[3], color);
+            if (VALOR[capturada.tipo] - (recuperable ? VALOR[atacante.tipo] : 0) > 0) {
+              const cap = conArticulo(capturada), A = conArticulo(atacante), Q = nombreCasilla(r[2], r[3]);
+              const pron = ARTICULO[capturada.tipo] === 'la' ? 'recuperarla' : 'recuperarlo';
+              const cola = recuperable ? '. Aunque puedes recapturar, el cambio te sale peor.' : ' y no podrías ' + pron + '.';
+              lineas.push(elige('cap_txt', [
+                'Fallo: el rival puede capturar ' + cap + ' en ' + Q + ' con ' + A + cola,
+                'Ojo: el rival puede llevarse ' + cap + ' en ' + Q + ' con ' + A + cola,
+                'Te dejas ' + cap + ' en ' + Q + ': el rival lo captura con ' + A + cola
+              ]));
+            }
+          }
+        }
+        // 2) ¿Qué oportunidad dejaste pasar?
+        if (mejorV > 29000) lineas.push(elige('ataque_txt', [
+          'Tenías un ataque ganador que acaba en jaque mate.',
+          'Había una secuencia que terminaba en jaque mate.',
+          'Te perdiste un camino directo al jaque mate.'
+        ]));
+        else if (b[mejor[2]][mejor[3]] && !b[m[2]][m[3]]) lineas.push(elige('captura_txt', [
+          'Dejaste pasar una captura que ganaba material.',
+          'Había una captura que te daba ventaja de material.',
+          'Te saltaste una captura que salía rentable.'
+        ]));
+        // 3) Si no hay nada táctico, un consejo general
+        if (!lineas.length && nivel === 'buena') {
+          lineas.push(elige('correcta_txt', [
+            'Jugada correcta, aunque había una opción algo mejor.',
+            'Está bien, pero se podía mejorar un poco.',
+            'No está mal; había una alternativa ligeramente superior.'
+          ]));
+        } else if (!lineas.length) {
+          if (p.tipo === 'K' && Math.abs(m[3] - m[1]) === 2) lineas.push(elige('enroque_txt', [
+            'Enrocar es buena idea, pero había una opción mejor.',
+            'Poner el rey a salvo está bien, aunque había algo más fuerte.'
+          ]));
+          else if (p.tipo === 'K') lineas.push(elige('rey_txt', [
+            'Mover el rey tan pronto lo deja expuesto. Mejor desarrolla tus piezas.',
+            'El rey está más seguro en su sitio; primero desarrolla tus piezas.',
+            'Pasear al rey tan pronto es arriesgado. Saca antes caballos y alfiles.'
+          ]));
+          else if (p.tipo === 'P' && (m[1] === 0 || m[1] === 7)) lineas.push(elige('lateral_txt', [
+            'Los peones de las columnas laterales ayudan poco. Es mejor luchar por el centro.',
+            'Los peones de los bordes aportan poco; lucha por el centro.',
+            'Mejor pelear por el centro que empujar un peón lateral.'
+          ]));
+          else lineas.push(elige('general_txt', [
+            'Tu jugada deja la posición peor que la mejor alternativa.',
+            'Había una alternativa que dejaba tu posición más sólida.',
+            'Con otra jugada habrías quedado mejor colocado.'
+          ]));
+        }
+        const desc = describir(b, mejor, color), why = motivo(b, mejor, color);
+        const redundante = desc.includes('jaque') || why === 'gana material';
+        lineas.push(elige('mejor_pre', ['Lo mejor era: ', 'Mejor habría sido: ', 'La jugada ideal: ', 'Yo habría jugado: ']) +
+          desc + (redundante ? '' : ' (' + why + ')') + '.' +
+          elige('mejor_suf', [' Está marcada en verde.', ' Mírala en verde.', ' La he señalado en verde.', '']));
+      }
+      limiteTiempo = Infinity;
+      return {
+        nivel, titulo: elige('t_' + nivel, titulos[nivel]), lineas, mejor: nivel === 'mejor' ? null : mejor,
+        jugada: describir(b, m, color),
+        mejorTexto: nivel === 'mejor' ? null : describir(b, mejor, color)
+      };
+    } catch (e) {
+      limiteTiempo = Infinity;
+      if (e !== 'tiempo') throw e;
+      return null;
+    }
+  }
+</script>
+
+<script>
+  const inicio  = document.getElementById('inicio');
+  const juego   = document.getElementById('juego');
+  const tablero = document.getElementById('tablero');
+  const info    = document.getElementById('info');
+  const aperturas = document.getElementById('aperturas');
+  const nota    = document.getElementById('nota');
+  const entrenador = document.getElementById('entrenador');
+  const personaje = document.getElementById('personaje');
+  const ANIMO = { mejor: 'feliz', buena: 'feliz', imprecision: 'normal', error: 'triste', grave: 'triste' };
+
+  // ---------- Música de fondo: se sintetiza en el navegador, sin archivos de audio ----------
+  const VOL_MUSICA = 0.16, VOL_MUSICA_HABLANDO = 0.05;
+  const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+  const PROGRESION_A = [[45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [48, 55, 60, 64, 67], [43, 50, 55, 59, 62]];  // Am F C G
+  const PROGRESION_B = [[45, 52, 57, 60, 64], [38, 45, 50, 53, 57], [41, 48, 53, 57, 60], [40, 47, 52, 56, 59]];  // Am Dm F E
+  const MELODIA = [69, 72, 74, 76, 79];      // pentatónica de La menor
+  const PATRON = [1, 2, 3, 4, 3, 2, 4, 3];   // arpegio sobre cada acorde
+  const OCTAVO = 60 / 64 / 2;                // corcheas a 64 pulsos por minuto
+  let audioMu = null, volMu = null, mezclaMu = null, relojMu = null;
+  let musicaActiva = true, siguienteMu = 0, pasoMu = 0, ultimaMelodia = -1;
+  const btnMusica = document.getElementById('btn-musica');
+
+  function pintarBotonMusica() {
+    btnMusica.textContent = '♪ Música: ' + (musicaActiva ? 'activada' : 'desactivada');
+    btnMusica.setAttribute('aria-pressed', musicaActiva);
+  }
+
+  function notaMusica(frecuencia, t, duracion, volumen, tipo, ataque) {
+    const o = audioMu.createOscillator(), g = audioMu.createGain();
+    o.type = tipo;
+    o.frequency.value = frecuencia;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(volumen, t + (ataque || 0.015));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duracion);
+    o.connect(g);
+    g.connect(mezclaMu);
+    o.start(t);
+    o.stop(t + duracion + 0.05);
+  }
+
+  function programarMusica() {
+    while (siguienteMu < audioMu.currentTime + 0.5) {
+      const t = siguienteMu, k = pasoMu % 8;
+      const progresion = Math.floor(pasoMu / 32) % 2 === 0 ? PROGRESION_A : PROGRESION_B;   // cambia de armonía cada 4 compases
+      const ac = progresion[Math.floor(pasoMu / 8) % 4];
+      if (k === 0) {
+        notaMusica(midi(ac[0]), t, 3.6, 0.32, 'sine', 0.05);                                // bajo
+        [ac[1], ac[2], ac[3]].forEach(n => notaMusica(midi(n), t, 3.8, 0.07, 'sine', 0.9));  // colchón suave
+      }
+      if (Math.random() > 0.12) notaMusica(midi(ac[PATRON[k]]), t, 1.4, 0.11, 'triangle');   // arpegio
+      if ((k === 0 || k === 4 || k === 6) && Math.random() < 0.45) {                         // melodía ocasional
+        let m;
+        do { m = MELODIA[Math.floor(Math.random() * MELODIA.length)]; } while (m === ultimaMelodia);
+        ultimaMelodia = m;
+        notaMusica(midi(m), t, 2.2, 0.09, 'sine', 0.02);
+      }
+      siguienteMu += OCTAVO;
+      pasoMu++;
+    }
+  }
+
+  function iniciarMusica() {
+    if (audioMu || !musicaActiva) return;
+    const Contexto = window.AudioContext || window.webkitAudioContext;
+    if (!Contexto) return;
+    audioMu = new Contexto();
+    volMu = audioMu.createGain();
+    volMu.gain.value = VOL_MUSICA;
+    const filtro = audioMu.createBiquadFilter();
+    filtro.type = 'lowpass';
+    filtro.frequency.value = 3200;
+    mezclaMu = audioMu.createGain();
+    // Reverberación sencilla con un impulso de ruido que se apaga
+    const largo = Math.floor(audioMu.sampleRate * 2.8);
+    const impulso = audioMu.createBuffer(2, largo, audioMu.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const datos = impulso.getChannelData(ch);
+      for (let i = 0; i < largo; i++) datos[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / largo, 2.5);
+    }
+    const reverb = audioMu.createConvolver();
+    reverb.buffer = impulso;
+    const humedo = audioMu.createGain();
+    humedo.gain.value = 0.55;
+    mezclaMu.connect(filtro);
+    mezclaMu.connect(reverb);
+    reverb.connect(humedo);
+    humedo.connect(filtro);
+    filtro.connect(volMu);
+    volMu.connect(audioMu.destination);
+    siguienteMu = audioMu.currentTime + 0.1;
+    relojMu = setInterval(programarMusica, 120);
+    programarMusica();
+  }
+
+  function alternarMusica() {
+    musicaActiva = !musicaActiva;
+    if (!audioMu) { if (musicaActiva) iniciarMusica(); }
+    else if (musicaActiva) audioMu.resume();
+    else audioMu.suspend();
+    pintarBotonMusica();
+  }
+
+  // La música baja mientras habla el entrenador
+  function bajarMusica(hablando) {
+    if (volMu) volMu.gain.setTargetAtTime(hablando ? VOL_MUSICA_HABLANDO : VOL_MUSICA, audioMu.currentTime, 0.2);
+  }
+
+  btnMusica.addEventListener('click', e => { e.stopPropagation(); alternarMusica(); });
+  // Los navegadores solo dejan sonar tras un gesto del usuario: arranca con la primera interacción
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, function arrancar(e) {
+    if (e.target === btnMusica) return;
+    iniciarMusica();
+    if (audioMu) { document.removeEventListener('pointerdown', arrancar); document.removeEventListener('keydown', arrancar); }
+  }));
+  document.addEventListener('visibilitychange', () => {
+    if (!audioMu) return;
+    if (document.hidden) audioMu.suspend(); else if (musicaActiva) audioMu.resume();
+  });
+
+  // Frases variadas: no repite la última usada con la misma clave
+  const _ult = {};
+  function frase(clave, ops) {
+    let i;
+    do { i = Math.floor(Math.random() * ops.length); } while (ops.length > 1 && i === _ult[clave]);
+    _ult[clave] = i;
+    return ops[i];
+  }
+
+  // ---------- Voz del entrenador (síntesis de voz del navegador) ----------
+  const hayVoz = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  let vozActiva = true;
+
+  // Puntúa las voces en español: las "naturales/neuronales" suenan mucho mejor que las clásicas
+  function puntoVoz(v) {
+    const n = v.name.toLowerCase();
+    let pt = 0;
+    if (/natural|neural|online/.test(n)) pt += 100;
+    if (/google/.test(n)) pt += 60;
+    if (/premium|enhanced|mejorada/.test(n)) pt += 50;
+    if (/microsoft/.test(n)) pt += 30;
+    if (v.lang.replace('_', '-') === 'es-ES') pt += 20;
+    if (/elvira|helena|monica|mónica|paulina|laura|lucia|lucía|sabina|female|mujer/.test(n)) pt += 5;
+    return pt;
+  }
+  function vocesEspanolas() {
+    return speechSynthesis.getVoices()
+      .filter(v => v.lang.toLowerCase().startsWith('es'))
+      .sort((a, b) => puntoVoz(b) - puntoVoz(a));
+  }
+  let indiceVoz = 0;   // 0 = la mejor voz disponible
+  function elegirVoz() {
+    const lista = vocesEspanolas();
+    return lista.length ? lista[indiceVoz % lista.length] : null;
+  }
+
+  function detenerVoz() {
+    if (!hayVoz) return;
+    speechSynthesis.cancel();
+    personaje.classList.remove('hablando');
+    bajarMusica(false);
+  }
+
+  function hablar(texto) {
+    if (!hayVoz || !vozActiva) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(texto.replace(/→/g, ' a '));
+    u.lang = 'es-ES';
+    u.rate = 0.95;
+    u.pitch = 1.05;
+    const v = elegirVoz();
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.onstart = () => { personaje.classList.add('hablando'); bajarMusica(true); };
+    u.onend = u.onerror = () => { personaje.classList.remove('hablando'); bajarMusica(false); };
+    speechSynthesis.speak(u);
+  }
+
+  function saludar() {
+    hablar(frase('saludo', [
+      'Hola, soy tu entrenador. Haz tu primera jugada y te diré qué tal ha ido.',
+      '¡Hola! Empecemos. Mueve cuando quieras y te comento cada jugada.',
+      'Aquí estoy para ayudarte. Haz tu primera jugada.',
+      '¡A jugar! Yo te iré diciendo cómo lo haces.'
+    ]));
+  }
+
+  let elo = 800;
+
+  function mostrar(pantalla) {
+    detener();
+    detenerVoz();
+    [inicio, aperturas, juego].forEach(p => p.classList.toggle('activa', p === pantalla));
+  }
+
+  // ---------- Piezas minimalistas (SVG, lienzo de 100 x 100) ----------
+  const BASE = '<rect x="24" y="82" width="52" height="8" rx="3"/>';
+  const PIEZAS_SVG = {
+    P: '<circle cx="50" cy="32" r="13"/><path d="M38 82 L43 52 H57 L62 82 Z"/>' + BASE,
+    R: '<path d="M28 82 V68 L33 64 V40 H27 V22 H40 V31 H46 V22 H54 V31 H60 V22 H73 V40 H67 V64 L72 68 V82 Z"/>' + BASE,
+    N: '<path d="M30 82 L34 56 C34 40 44 26 62 20 L60 31 L74 42 L71 51 L58 49 C52 53 52 58 56 63 L70 82 Z"/><circle class="ojo" cx="58" cy="35" r="2.5"/>' + BASE,
+    B: '<path d="M34 82 L42 58 H58 L66 82 Z"/><ellipse cx="50" cy="40" rx="13" ry="18"/><circle cx="50" cy="17" r="5"/>' + BASE,
+    Q: '<path d="M26 82 L22 34 L38 54 L50 26 L62 54 L78 34 L74 82 Z"/><circle cx="22" cy="30" r="5"/><circle cx="50" cy="20" r="5"/><circle cx="78" cy="30" r="5"/>' + BASE,
+    K: '<path d="M46 12 H54 V20 H62 V28 H54 V36 H46 V28 H38 V20 H46 Z"/><path d="M32 82 L36 52 Q50 42 64 52 L68 82 Z"/>' + BASE
+  };
+
+  // Decoración del menú: logo y piezas que flotan detrás del panel
+  document.getElementById('logo-menu').innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><g>' + PIEZAS_SVG.N + '</g></svg>';
+  const DECORACION = [['K', 7, 8, 150, 0], ['Q', 80, 6, 120, 1.2], ['N', 5, 60, 130, .6], ['R', 84, 56, 140, 1.8],
+                      ['B', 20, 80, 100, .9], ['P', 70, 82, 90, 2.4], ['P', 28, 4, 70, 1.5], ['B', 90, 30, 90, 2.1]];
+  document.querySelectorAll('.decoracion').forEach(cont => {
+    DECORACION.forEach(([tipo, x, y, tam, retraso]) => {
+      const d = document.createElement('div');
+      d.className = 'deco';
+      d.style.cssText = 'left:' + x + '%;top:' + y + '%;width:' + tam + 'px;height:' + tam + 'px;animation-delay:-' + retraso + 's';
+      d.innerHTML = '<svg viewBox="0 0 100 100"><g>' + PIEZAS_SVG[tipo] + '</g></svg>';
+      cont.appendChild(d);
+    });
+  });
+
+  // El motor (reglas + rival) vive en <script id="motor"> y se carga aquí.
+  // Así el rival puede pensar en un Worker sin congelar la pantalla.
+  const codigoMotor = document.getElementById('motor').textContent;
+  const { posicionInicial, legales, aplicar, reyEnJaque, hayMovimientos, otro, elegirJugada, analizarJugada, evaluar } =
+    new Function(codigoMotor + ';return { posicionInicial, legales, aplicar, reyEnJaque, hayMovimientos, otro, elegirJugada, analizarJugada, evaluar };')();
+
+  // Dos Workers: uno para que el rival piense y otro para analizar tus jugadas
+  let worker = null, workerAnalisis = null;
+  function nuevoWorker() {
+    try {
+      const fuente = codigoMotor + ';onmessage=function(e){var d=e.data;postMessage(d.tipo==="analizar"?analizarJugada(d.b,d.color,d.m):elegirJugada(d.b,d.color,d.nivel,d.historial));};';
+      return new Worker(URL.createObjectURL(new Blob([fuente], { type: 'text/javascript' })));
+    } catch (err) {
+      return null; // sin Worker: se calcula en la página principal
+    }
+  }
+  function crearWorkers() {
+    worker = nuevoWorker();
+    workerAnalisis = nuevoWorker();
+  }
+  crearWorkers();
+
+  // ---------- Estado y dibujo ----------
+  let board, turn, sel, destinos, fin, cells, ultima, sugerencia = null, pensando = false, partida = 0, historial = [], nombreApertura = null;
+  let capturadas = { blanca: [], negra: [] };   // piezas que ha capturado cada bando
+  let reloj = 0, repeticiones = {}, bloqueoTablas = 0;   // medias jugadas sin captura ni peón, posiciones vistas, espera para ofrecer tablas
+  let registro = [], pendientes = 0, resumenHecho = false, resultadoFinal = '', colaAnalisis = [];  // fallos y resumen final
+
+  // ---------- Marcador de puntos ----------
+  const PUNTOS = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
+  const sumar = lista => lista.reduce((t, tipo) => t + PUNTOS[tipo], 0);
+  const marcadorTu = document.getElementById('marcador-tu');
+  const marcadorRival = document.getElementById('marcador-rival');
+
+  function pintarMarcador() {
+    if (!board) return;
+    const lado = (color, nombre) => {
+      const rival = color === 'blanca' ? 'negra' : 'blanca';
+      const lista = capturadas[color].slice().sort((a, b) => PUNTOS[b] - PUNTOS[a]);
+      const grupos = ['P', 'N', 'B', 'R', 'Q'].map(t => {
+        const n = lista.filter(x => x === t).length;
+        return '<span class="grupo' + (n ? '' : ' vacio') + '"><span class="ico ' + rival + '"><svg viewBox="0 0 100 100" aria-hidden="true"><g>' +
+               PIEZAS_SVG[t] + '</g></svg></span><span class="cuadro">' + n + '</span></span>';
+      }).join('');
+      return '<b>' + nombre + '</b>' + grupos + '<span class="pts">' + sumar(lista) + ' pts</span>';
+    };
+    marcadorTu.innerHTML = lado('blanca', 'Tú');
+    marcadorRival.innerHTML = lado('negra', 'Rival');
+  }
+
+  function dibujarRotulos() {
+    const rellenar = (id, texto) => {
+      document.getElementById(id).innerHTML = [...texto].map(c => '<span>' + c + '</span>').join('');
+    };
+    rellenar('letras-arriba', 'ABCDEFGH');
+    rellenar('letras-abajo', 'ABCDEFGH');
+    rellenar('numeros-izq', '87654321');
+    rellenar('numeros-der', '87654321');
+  }
+
+  function iniciarPartida() {
+    board = posicionInicial();
+    turn = 'blanca';
+    sel = null;
+    destinos = [];
+    fin = false;
+    ultima = null;
+    pensando = false;
+    partida++;
+    juego.dataset.modo = 'partida';
+    nota.textContent = '';
+    if (worker) worker.terminate();
+    if (workerAnalisis) workerAnalisis.terminate();
+    crearWorkers(); // descarta cualquier cálculo anterior
+    sugerencia = null;
+    historial = [];
+    nombreApertura = null;
+    capturadas = { blanca: [], negra: [] };
+    reloj = 0;
+    repeticiones = {};
+    bloqueoTablas = 0;
+    contarPosicion();
+    registro = [];
+    pendientes = 0;
+    resumenHecho = false;
+    resultadoFinal = '';
+    colaAnalisis = [];
+    detenerVoz();
+    personaje.dataset.animo = 'feliz';
+    entrenador.innerHTML = '<p class="veredicto">Entrenador</p><p>' + frase('inicio', [
+      'Haz tu primera jugada y te explicaré qué tal ha ido, tus fallos y lo mejor que podías hacer.',
+      'Mueve cuando quieras. Después de cada jugada te cuento qué tal ha salido.',
+      'Estoy listo. Juega tu primera jugada y la comentamos.'
+    ]) + '</p>';
+    tablero.innerHTML = '';
+    cells = [];
+    for (let f = 0; f < 8; f++) {
+      cells[f] = [];
+      for (let c = 0; c < 8; c++) {
+        const el = document.createElement('div');
+        el.className = 'casilla ' + ((f + c) % 2 === 0 ? 'clara' : 'oscura');
+        el.dataset.f = f;
+        el.dataset.c = c;
+        tablero.appendChild(el);
+        cells[f][c] = el;
+      }
+    }
+    dibujarRotulos();
+    render();
+    mensaje();
+  }
+
+  function render() {
+    const enJaque = reyEnJaque(board, turn);
+    for (let f = 0; f < 8; f++) {
+      for (let c = 0; c < 8; c++) {
+        const el = cells[f][c], p = board[f][c];
+        el.classList.remove('seleccionada', 'destino', 'captura', 'jaque', 'ultima', 'sugerida');
+        el.innerHTML = '';
+        if (p) {
+          const span = document.createElement('span');
+          span.className = 'pieza ' + p.color;
+          span.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><g>' + PIEZAS_SVG[p.tipo] + '</g></svg>';
+          el.appendChild(span);
+          if (enJaque && p.tipo === 'K' && p.color === turn) el.classList.add('jaque');
+        }
+      }
+    }
+    if (ultima) {
+      cells[ultima[0]][ultima[1]].classList.add('ultima');
+      cells[ultima[2]][ultima[3]].classList.add('ultima');
+    }
+    if (sugerencia) {
+      cells[sugerencia[0]][sugerencia[1]].classList.add('sugerida');
+      cells[sugerencia[2]][sugerencia[3]].classList.add('sugerida');
+    }
+    if (sel) cells[sel[0]][sel[1]].classList.add('seleccionada');
+    destinos.forEach(([f, c]) => cells[f][c].classList.add(board[f][c] ? 'captura' : 'destino'));
+    pintarMarcador();
+  }
+
+  // La pieza desliza desde su casilla de origen hasta la de destino
+  const DURACION = 280;
+  function animar(f, c, f2, c2) {
+    const pieza = cells[f2][c2].querySelector('.pieza');
+    if (!pieza) return;
+    const o = cells[f][c].getBoundingClientRect();
+    const d = cells[f2][c2].getBoundingClientRect();
+    pieza.style.transition = 'none';
+    pieza.style.transform = 'translate(' + (o.left - d.left) + 'px,' + (o.top - d.top) + 'px)';
+    pieza.classList.add('moviendo');
+    pieza.getBoundingClientRect(); // fuerza el cálculo antes de animar
+    pieza.style.transition = 'transform ' + DURACION + 'ms cubic-bezier(.3,.7,.3,1)';
+    pieza.style.transform = '';
+    setTimeout(() => pieza.classList.remove('moviendo'), DURACION);
+  }
+
+  // Al enrocar, la torre también se desliza a su casilla
+  function animarEnroque(f, c, f2, c2) {
+    const p = board[f2][c2];
+    if (p && p.tipo === 'K' && Math.abs(c2 - c) === 2) animar(f, c2 > c ? 7 : 0, f, c2 > c ? 5 : 3);
+  }
+
+  function mensaje() {
+    const jaque = reyEnJaque(board, turn);
+    if (!hayMovimientos(board, turn)) {
+      fin = true;
+      info.textContent = jaque
+        ? (turn === 'negra' ? 'Jaque mate. ¡Ganaste!' : 'Jaque mate. Gana el rival.')
+        : 'Tablas por rey ahogado.';
+      resultadoFinal = info.textContent;
+      intentarResumen();
+    } else if (tablasAutomaticas()) {
+      terminarEnTablas(tablasAutomaticas());
+    } else {
+      info.textContent = (jaque ? 'Jaque. ' : '') + (turn === 'blanca' ? 'Tu turno' : 'Turno del rival') + ' (rival de ' + elo + ' ELO).' + (nombreApertura ? ' Apertura: ' + nombreApertura + '.' : '');
+    }
+    actualizarTablas();
+  }
+
+  // Explica la jugada que acabas de hacer (se calcula en segundo plano)
+  let contadorAnalisis = 0;
+  function pintarEntrenador(r) {
+    entrenador.innerHTML = '';
+    if (!r) {
+      const fallo = frase('fallo', ['No pude analizar esa jugada a tiempo.', 'Esa jugada me llevó demasiado tiempo analizarla.', 'Esta vez no me dio tiempo a analizarla.']);
+      entrenador.innerHTML = '<p>' + fallo + '</p>';
+      hablar(fallo);
+      return;
+    }
+    personaje.dataset.animo = ANIMO[r.nivel] || 'normal';
+    const titulo = document.createElement('p');
+    titulo.className = 'veredicto ' + r.nivel;
+    titulo.textContent = r.titulo;
+    entrenador.appendChild(titulo);
+    r.lineas.forEach(linea => {
+      const p = document.createElement('p');
+      p.textContent = linea;
+      entrenador.appendChild(p);
+    });
+    hablar(r.titulo + '. ' + r.lineas.join(' '));
+    if (r.mejor) { sugerencia = r.mejor; render(); }
+  }
+
+  // ---------- Aspecto del personaje: cambia con la voz ----------
+  const PERSONAJES = [
+    { nombre: 'Marta',   genero: 'f', fondo: '#cfe3ff', piel: '#f3cfae', pelo: '#5a3a24', peinado: 'largo',  gafas: 'redondas',  montura: '#2d6a4f', ropa: '#3f8f6b', cuello: 'jersey' },
+    { nombre: 'Álvaro',  genero: 'm', fondo: '#ffe6b3', piel: '#e0ac84', pelo: '#1c1c1c', peinado: 'corto',  gafas: 'cuadradas', montura: '#222222', ropa: '#f4f4f4', cuello: 'corbata',  color: '#c0392b' },
+    { nombre: 'Lucía',   genero: 'f', fondo: '#ffd6e7', piel: '#f6d9c0', pelo: '#c8541c', peinado: 'moño',   gafas: null,        ropa: '#8e5bb5', cuello: 'jersey' },
+    { nombre: 'Jorge',   genero: 'm', fondo: '#d9f2d9', piel: '#e9bf9a', pelo: '#9a9a9a', peinado: 'calvo',  gafas: 'redondas',  montura: '#7a4a21', ropa: '#243a5e', cuello: 'pajarita', color: '#c0392b', barba: true, bigote: true },
+    { nombre: 'Paulina', genero: 'f', fondo: '#e6d9ff', piel: '#8d5a3b', pelo: '#171717', peinado: 'rizado', gafas: 'redondas',  montura: '#c0392b', ropa: '#f2c230', cuello: 'jersey' },
+    { nombre: 'Diego',   genero: 'm', fondo: '#d6f0f0', piel: '#c68b5e', pelo: '#4b2e1a', peinado: 'corto',  gafas: null,        ropa: '#e67e22', cuello: 'jersey', auriculares: true }
+  ];
+
+  // Dibuja al personaje (SVG de 120 x 120) con la cara en todas sus expresiones; el CSS muestra la que toca
+  function dibujarPersonaje(d) {
+    const o = [];
+    const pelo = d.pelo;
+    // Pelo que queda detrás de la cabeza
+    if (d.peinado === 'largo') o.push(`<path d="M30 56 Q26 18 60 18 Q94 18 90 56 L94 104 Q78 112 70 98 L50 98 Q42 112 26 104 Z" fill="${pelo}"/>`);
+    if (d.peinado === 'rizado') o.push([[33, 42, 15], [60, 25, 17], [87, 42, 15], [28, 64, 10], [92, 64, 10]]
+      .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${pelo}"/>`).join(''));
+    if (d.peinado === 'moño') o.push(`<circle cx="60" cy="14" r="10" fill="${pelo}"/>`);
+    // Cuerpo, cuello y prenda
+    o.push(`<path d="M12 122 Q14 92 44 88 L76 88 Q106 92 108 122 Z" fill="${d.ropa}"/>`);
+    o.push(`<path d="M50 76 H70 V90 Q60 98 50 90 Z" fill="${d.piel}"/>`);
+    if (d.cuello === 'corbata') o.push(`<path d="M50 88 L60 100 L70 88 L76 90 L60 108 L44 90 Z" fill="#fff"/><path d="M60 98 L55 102 L58 120 L60 122 L62 120 L65 102 Z" fill="${d.color}"/>`);
+    else if (d.cuello === 'pajarita') o.push(`<path d="M60 94 L47 87 L47 101 Z M60 94 L73 87 L73 101 Z" fill="${d.color}"/><circle cx="60" cy="94" r="3.5" fill="${d.color}"/>`);
+    else o.push(`<path d="M47 89 Q60 102 73 89" fill="none"/>`);
+    // Insignia con un peón
+    o.push(`<g fill="#fff" stroke-width="1.6"><circle cx="84" cy="101" r="3.2"/><path d="M81 110 L82.6 105 H85.4 L87 110 Z"/></g>`);
+    // Orejas y cabeza
+    o.push(`<circle cx="34" cy="60" r="5" fill="${d.piel}"/><circle cx="86" cy="60" r="5" fill="${d.piel}"/>`);
+    o.push(`<ellipse cx="60" cy="58" rx="26" ry="29" fill="${d.piel}"/>`);
+    if (d.barba) o.push(`<path d="M34 64 Q34 94 60 94 Q86 94 86 64 Q84 82 60 83 Q36 82 34 64 Z" fill="${pelo}"/>`);
+    // Pelo de delante
+    if (d.peinado === 'largo' || d.peinado === 'moño') o.push(`<path d="M33 54 Q31 26 60 26 Q89 26 87 54 Q76 40 62 38 Q46 42 33 54 Z" fill="${pelo}"/>`);
+    if (d.peinado === 'corto') o.push(`<path d="M33 52 Q28 22 60 22 Q92 22 87 52 Q80 38 66 35 Q48 40 33 52 Z" fill="${pelo}"/>`);
+    if (d.peinado === 'rizado') o.push(`<path d="M35 50 Q60 26 85 50 Q74 40 60 40 Q46 40 35 50 Z" fill="${pelo}"/>`);
+    if (d.peinado === 'calvo') o.push(`<path d="M34 50 Q29 58 34 70 Q36 60 38 52 Z M86 50 Q91 58 86 70 Q84 60 82 52 Z" fill="${pelo}"/>`);
+    // Mejillas, nariz y ojos (con parpadeo)
+    o.push(`<circle cx="44" cy="72" r="5" fill="#ff7b7b" opacity=".3" stroke="none"/><circle cx="76" cy="72" r="5" fill="#ff7b7b" opacity=".3" stroke="none"/>`);
+    o.push(`<path d="M60 57 Q55 66 61 67" fill="none" stroke-width="2.2"/>`);
+    o.push(`<g class="ojos"><ellipse cx="48" cy="56" rx="6" ry="6.5" fill="#fff" stroke-width="2"/><ellipse cx="72" cy="56" rx="6" ry="6.5" fill="#fff" stroke-width="2"/>` +
+           `<circle cx="49" cy="57" r="3.2" fill="#222" stroke="none"/><circle cx="73" cy="57" r="3.2" fill="#222" stroke="none"/>` +
+           `<circle cx="50.2" cy="55.6" r="1" fill="#fff" stroke="none"/><circle cx="74.2" cy="55.6" r="1" fill="#fff" stroke="none"/></g>`);
+    // Gafas
+    if (d.gafas === 'redondas') o.push(`<g fill="#fff" fill-opacity=".25" stroke="${d.montura}"><circle cx="48" cy="56" r="10.5"/><circle cx="72" cy="56" r="10.5"/></g><path d="M58.5 55 Q60 53 61.5 55 M37.5 55 L33 54 M82.5 55 L87 54" fill="none" stroke="${d.montura}"/>`);
+    if (d.gafas === 'cuadradas') o.push(`<g fill="#fff" fill-opacity=".25" stroke="${d.montura}"><rect x="37" y="47" width="22" height="18" rx="4"/><rect x="61" y="47" width="22" height="18" rx="4"/></g><path d="M59 55 H61 M37 55 L33 54 M83 55 L87 54" fill="none" stroke="${d.montura}"/>`);
+    // Cejas según el ánimo
+    o.push(`<g stroke="${pelo}" stroke-width="3.4"><path class="ceja ceja-feliz" d="M39 43 Q47 37 56 42 M64 42 Q73 37 81 43"/><path class="ceja ceja-normal" d="M40 42 H56 M64 42 H80"/><path class="ceja ceja-triste" d="M40 46 L56 40 M64 40 L80 46"/></g>`);
+    // Bigote, boca y auriculares
+    if (d.bigote) o.push(`<path d="M47 72 Q54 66 60 71 Q66 66 73 72 Q66 77 60 75 Q54 77 47 72 Z" fill="${pelo}"/>`);
+    o.push(`<path class="boca boca-feliz" d="M47 79 Q60 94 73 79 Z"/><path class="boca boca-normal" d="M51 82 H69"/><path class="boca boca-triste" d="M50 86 Q60 77 70 86"/><ellipse class="boca-habla" cx="60" cy="82" rx="7" ry="5" fill="#7a1f1f"/>`);
+    if (d.auriculares) o.push(`<path d="M31 58 Q29 20 60 20 Q91 20 89 58" fill="none" stroke="#333" stroke-width="5"/><rect x="25" y="52" width="9" height="16" rx="4" fill="#333"/><rect x="86" y="52" width="9" height="16" rx="4" fill="#333"/><path d="M90 66 Q92 80 76 85" fill="none" stroke="#333"/><circle cx="75" cy="85" r="3" fill="#333"/>`);
+    return `<svg viewBox="0 0 120 120"><defs><clipPath id="recorte-personaje"><circle cx="60" cy="60" r="57"/></clipPath></defs>` +
+      `<circle cx="60" cy="60" r="57" fill="${d.fondo}"/>` +
+      `<g clip-path="url(#recorte-personaje)" stroke="#222" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${o.join('')}</g>` +
+      `<circle cx="60" cy="60" r="57" fill="none" stroke="#222" stroke-width="3"/></svg>`;
+  }
+
+  // Género aproximado de la voz según su nombre (para que el aspecto encaje con ella)
+  function generoVoz(v) {
+    const n = v.name.toLowerCase();
+    if (/elvira|helena|monica|mónica|paulina|laura|lucia|lucía|sabina|marisol|carmen|elena|sofia|sofía|camila|valentina|salome|salomé|ximena|female|mujer/.test(n)) return 'f';
+    if (/alvaro|álvaro|jorge|pablo|diego|enrique|juan|carlos|miguel|luis|mateo|tomas|tomás|manuel|alonso|gonzalo|male|hombre/.test(n)) return 'm';
+    return 'n';
+  }
+
+  // Cada voz tiene su propio aspecto: dos voces del mismo género nunca comparten personaje
+  function disenoParaVoz() {
+    const lista = hayVoz ? vocesEspanolas() : [];
+    if (!lista.length) return PERSONAJES[0];
+    const i = indiceVoz % lista.length;
+    // Reparte los aspectos por orden: cada voz toma uno de su género que aún no se haya usado
+    const usados = [];
+    let d = PERSONAJES[0];
+    for (let j = 0; j <= i; j++) {
+      const g = generoVoz(lista[j]);
+      const grupo = g === 'n' ? PERSONAJES : PERSONAJES.filter(x => x.genero === g);
+      d = grupo.find(x => !usados.includes(x)) || grupo.find(x => x !== usados[usados.length - 1]) || grupo[0];
+      usados.push(d);
+    }
+    return d;
+  }
+
+  const nombrePersonaje = document.getElementById('nombre-personaje');
+  let disenoActual = null;
+  function pintarPersonaje(animar) {
+    const d = disenoParaVoz();
+    if (d === disenoActual) return;
+    disenoActual = d;
+    personaje.innerHTML = dibujarPersonaje(d);
+    nombrePersonaje.textContent = d.nombre;
+    if (animar) {
+      personaje.classList.remove('cambio');
+      void personaje.offsetWidth;
+      personaje.classList.add('cambio');
+    }
+  }
+  pintarPersonaje(false);
+
+  // ---------- Tablas ----------
+  // Clave de una posición: piezas, a quién le toca y derechos de enroque (para contar repeticiones)
+  function clavePosicion() {
+    let k = '';
+    for (const fila of board) for (const p of fila) k += p ? (p.color === 'blanca' ? p.tipo : p.tipo.toLowerCase()) : '.';
+    const sinMover = (f, c, t, col) => { const x = board[f][c]; return x && x.tipo === t && x.color === col && !x.movida; };
+    for (const [f, col] of [[7, 'blanca'], [0, 'negra']]) {
+      if (sinMover(f, 4, 'K', col)) {
+        if (sinMover(f, 7, 'R', col)) k += 'K' + f;
+        if (sinMover(f, 0, 'R', col)) k += 'Q' + f;
+      }
+    }
+    return k + turn;
+  }
+  function contarPosicion() {
+    const k = clavePosicion();
+    repeticiones[k] = (repeticiones[k] || 0) + 1;
+  }
+  // Se llama después de cada jugada: captura o movimiento de peón reinician la cuenta de los 50 movimientos
+  function tras(irreversible) {
+    reloj = irreversible ? 0 : reloj + 1;
+    contarPosicion();
+  }
+
+  // Rey solo, rey con un caballo o un alfil, o solo alfiles del mismo color: no se puede dar mate
+  function materialInsuficiente() {
+    const piezas = [];
+    for (let f = 0; f < 8; f++) for (let c = 0; c < 8; c++) {
+      const p = board[f][c];
+      if (p && p.tipo !== 'K') piezas.push({ tipo: p.tipo, color: (f + c) % 2 });
+    }
+    if (!piezas.length) return true;
+    if (piezas.some(p => p.tipo !== 'N' && p.tipo !== 'B')) return false;
+    if (piezas.length === 1) return true;
+    return piezas.every(p => p.tipo === 'B' && p.color === piezas[0].color);
+  }
+
+  function tablasAutomaticas() {
+    if (materialInsuficiente()) return 'Tablas por material insuficiente.';
+    if ((repeticiones[clavePosicion()] || 0) >= 3) return 'Tablas por triple repetición.';
+    if (reloj >= 150) return 'Tablas por la regla de los 75 movimientos.';
+    return null;
+  }
+
+  function terminarEnTablas(texto) {
+    fin = true;
+    info.textContent = texto;
+    resultadoFinal = texto;
+    actualizarTablas();
+    intentarResumen();
+  }
+
+  const btnTablas = document.getElementById('btn-tablas');
+  const btnReclamar = document.getElementById('btn-reclamar');
+  function actualizarTablas() {
+    const miTurno = !fin && turn === 'blanca' && juego.dataset.modo === 'partida';
+    btnTablas.disabled = !miTurno || historial.length < bloqueoTablas;
+    btnReclamar.hidden = !(miTurno && reloj >= 100);
+  }
+
+  // Acuerdo: el rival decide según cómo ve la posición
+  btnTablas.addEventListener('click', () => {
+    if (fin || turn !== 'blanca') return;
+    const ventajaRival = -evaluar(board);   // en centipeones; positivo = el rival está mejor
+    let acepta = false, motivo = '';
+    if (historial.length < 20) motivo = 'es demasiado pronto para firmar tablas.';
+    else if (ventajaRival <= -150) acepta = true;
+    else if (ventajaRival < 60) { acepta = Math.random() < 0.5; if (!acepta) motivo = 'prefiere seguir jugando.'; }
+    else motivo = 'cree que está mejor y quiere seguir.';
+    if (acepta) { terminarEnTablas('Tablas por acuerdo.'); return; }
+    bloqueoTablas = historial.length + 10;
+    const texto = 'El rival rechaza las tablas: ' + motivo;
+    personaje.dataset.animo = 'normal';
+    entrenador.innerHTML = '';
+    const t = document.createElement('p'); t.className = 'veredicto'; t.textContent = 'Tablas rechazadas'; entrenador.appendChild(t);
+    const q = document.createElement('p'); q.textContent = texto; entrenador.appendChild(q);
+    hablar(texto);
+    actualizarTablas();
+  });
+
+  // Regla de los 50 movimientos: se puede reclamar en tu turno
+  btnReclamar.addEventListener('click', () => {
+    if (!fin && turn === 'blanca' && reloj >= 100) terminarEnTablas('Tablas reclamadas: 50 movimientos sin capturas ni movimientos de peón.');
+  });
+
+  // ---------- Resumen final: los fallos de la partida ----------
+  const SEVERIDAD = { imprecision: 1, error: 2, grave: 3 };
+  const NOMBRE_NIVEL = { imprecision: 'imprecisión', error: 'error', grave: 'error grave' };
+
+  function registrar(r, numero) {
+    if (SEVERIDAD[r.nivel]) registro.push({ numero, nivel: r.nivel, jugada: r.jugada, mejor: r.mejorTexto });
+  }
+
+  // Espera a que terminen los análisis pendientes antes de resumir
+  function intentarResumen() {
+    if (!fin || resumenHecho || pendientes > 0) return;
+    resumenHecho = true;
+    const fallos = registro.slice().sort((a, b) => SEVERIDAD[b.nivel] - SEVERIDAD[a.nivel] || a.numero - b.numero);
+    const hayGrave = fallos.some(f => f.nivel === 'grave');
+    personaje.dataset.animo = !fallos.length ? 'feliz' : hayGrave ? 'triste' : 'normal';
+
+    entrenador.innerHTML = '';
+    const add = (tag, texto, clase) => {
+      const el = document.createElement(tag);
+      if (clase) el.className = clase;
+      el.textContent = texto;
+      entrenador.appendChild(el);
+      return el;
+    };
+    add('p', 'Resumen de la partida', 'veredicto');
+    add('p', resultadoFinal);
+    let voz = resultadoFinal + ' ';
+    if (!fallos.length) {
+      add('p', 'No cometiste ningún fallo importante. ¡Gran partida!');
+      voz += 'No cometiste ningún fallo importante. ¡Gran partida!';
+    } else {
+      add('p', 'Tus fallos (' + fallos.length + '):');
+      const ul = document.createElement('ul');
+      fallos.slice(0, 6).forEach(f => {
+        const li = document.createElement('li');
+        li.textContent = 'Jugada ' + f.numero + ': ' + f.jugada + ' (' + NOMBRE_NIVEL[f.nivel] + '). Mejor: ' + f.mejor + '.';
+        ul.appendChild(li);
+      });
+      entrenador.appendChild(ul);
+      if (fallos.length > 6) add('p', 'Y ' + (fallos.length - 6) + (fallos.length - 6 === 1 ? ' fallo más.' : ' fallos más.'));
+      const peor = fallos[0];
+      voz += 'Cometiste ' + fallos.length + (fallos.length === 1 ? ' fallo' : ' fallos') + '. El más importante fue en la jugada ' + peor.numero +
+        ': ' + peor.jugada + '. Lo mejor era: ' + peor.mejor + '.';
+    }
+    hablar(voz);
+  }
+
+  function analizar(previo, m) {
+    const id = partida, n = ++contadorAnalisis;
+    const numero = (historial.length + 1) / 2;   // número de tu jugada (las blancas juegan en las jugadas impares)
+    pendientes++;
+    personaje.dataset.animo = 'normal';
+    entrenador.innerHTML = '<p class="veredicto">' + frase('analizando', ['Analizando tu jugada...', 'Déjame pensar...', 'Veamos qué tal ha sido...', 'Mirando tu jugada...']) + '</p>';
+    const mostrar = r => {
+      if (id !== partida) return;
+      pendientes--;
+      if (r) registrar(r, numero);
+      if (fin) { intentarResumen(); return; }      // la partida ya acabó: solo cuenta el resumen
+      if (n === contadorAnalisis) pintarEntrenador(r);
+    };
+    if (workerAnalisis) {
+      colaAnalisis.push(mostrar);                   // los resultados llegan en orden
+      workerAnalisis.onmessage = e => { const cb = colaAnalisis.shift(); if (cb) cb(e.data); };
+      workerAnalisis.onerror = () => { workerAnalisis = null; colaAnalisis = []; setTimeout(() => mostrar(analizarJugada(previo, 'blanca', m)), 50); };
+      workerAnalisis.postMessage({ tipo: 'analizar', b: previo, color: 'blanca', m });
+    } else {
+      setTimeout(() => mostrar(analizarJugada(previo, 'blanca', m)), 50);
+    }
+  }
+
+  // El rival juega con las negras
+  function turnoRival() {
+    const id = partida;
+    const inicioPensar = Date.now();
+    pensando = true;
+    info.textContent = 'El rival está pensando...';
+
+    const jugar = m => {
+      if (id !== partida) return;
+      // Espera mínima para que termine la animación anterior y no parezca instantáneo
+      const espera = Math.max(0, DURACION + 250 - (Date.now() - inicioPensar));
+      setTimeout(() => {
+        if (id !== partida) return;
+        pensando = false;
+        if (!m) return;
+        historial.push(coord(m[0], m[1]) + coord(m[2], m[3]));
+        if (m[4]) nombreApertura = m[4];
+        if (board[m[2]][m[3]]) capturadas.negra.push(board[m[2]][m[3]].tipo);
+        const irreversible = board[m[0]][m[1]].tipo === 'P' || !!board[m[2]][m[3]];
+        board = aplicar(board, ...m);
+        ultima = m;
+        turn = otro(turn);
+        tras(irreversible);
+        render();
+        animar(m[0], m[1], m[2], m[3]);
+        animarEnroque(m[0], m[1], m[2], m[3]);
+        mensaje();
+      }, espera);
+    };
+
+    if (worker) {
+      worker.onmessage = e => jugar(e.data);
+      worker.onerror = () => { worker = null; setTimeout(() => jugar(elegirJugada(board, turn, elo, historial)), 50); };
+      worker.postMessage({ b: board, color: turn, nivel: elo, historial });
+    } else {
+      setTimeout(() => jugar(elegirJugada(board, turn, elo, historial)), 50);
+    }
+  }
+
+  tablero.addEventListener('click', e => {
+    const el = e.target.closest('.casilla');
+    if (!el || fin || pensando || turn !== 'blanca' || juego.dataset.modo !== 'partida') return;
+    const f = +el.dataset.f, c = +el.dataset.c;
+
+    // Mover la pieza seleccionada
+    if (sel && destinos.some(([x, y]) => x === f && y === c)) {
+      const origF = sel[0], origC = sel[1];
+      const previo = board;
+      sugerencia = null;
+      historial.push(coord(origF, origC) + coord(f, c));
+      if (board[f][c]) capturadas.blanca.push(board[f][c].tipo);
+      const irreversible = board[origF][origC].tipo === 'P' || !!board[f][c];
+      board = aplicar(board, origF, origC, f, c);
+      ultima = [origF, origC, f, c];
+      turn = otro(turn);
+      tras(irreversible);
+      sel = null;
+      destinos = [];
+      render();
+      animar(origF, origC, f, c);
+      animarEnroque(origF, origC, f, c);
+      analizar(previo, [origF, origC, f, c]);
+      mensaje();
+      if (!fin) turnoRival();
+      return;
+    }
+
+    // Seleccionar una pieza propia (o quitar la selección)
+    const p = board[f][c];
+    if (p && p.color === turn && !(sel && sel[0] === f && sel[1] === c)) {
+      sel = [f, c];
+      destinos = legales(board, f, c);
+    } else {
+      sel = null;
+      destinos = [];
+    }
+    render();
+  });
+
+  // ---------- Aperturas (modo estudio) ----------
+  const APERTURAS = [
+    { nombre: 'Apertura italiana', bando: 'blancas',
+      texto: 'Desarrolla rápido las piezas y apunta el alfil hacia f7, el punto débil de las negras. Muy buena para aprender a atacar.',
+      jugadas: [['Peón','e2','e4'],['Peón','e7','e5'],['Caballo','g1','f3'],['Caballo','b8','c6'],['Alfil','f1','c4'],['Alfil','f8','c5']] },
+    { nombre: 'Apertura española', bando: 'blancas',
+      texto: 'El alfil presiona al caballo que defiende el peón de e5. Es una de las aperturas más jugadas de la historia.',
+      jugadas: [['Peón','e2','e4'],['Peón','e7','e5'],['Caballo','g1','f3'],['Caballo','b8','c6'],['Alfil','f1','b5']] },
+    { nombre: 'Apertura escocesa', bando: 'blancas',
+      texto: 'Las blancas abren el centro enseguida con d4 para ganar espacio y actividad.',
+      jugadas: [['Peón','e2','e4'],['Peón','e7','e5'],['Caballo','g1','f3'],['Caballo','b8','c6'],['Peón','d2','d4']] },
+    { nombre: 'Defensa siciliana', bando: 'negras',
+      texto: 'Las negras responden a e4 con c5: pelean por el centro desde el flanco y buscan una partida desequilibrada.',
+      jugadas: [['Peón','e2','e4'],['Peón','c7','c5']] },
+    { nombre: 'Defensa francesa', bando: 'negras',
+      texto: 'Las negras levantan un centro sólido con e6 y d5. Es resistente, aunque el alfil de c8 queda algo encerrado.',
+      jugadas: [['Peón','e2','e4'],['Peón','e7','e6'],['Peón','d2','d4'],['Peón','d7','d5']] },
+    { nombre: 'Gambito de dama', bando: 'blancas',
+      texto: 'Las blancas ofrecen el peón de c4 para desviar al peón negro de d5 y dominar el centro.',
+      jugadas: [['Peón','d2','d4'],['Peón','d7','d5'],['Peón','c2','c4']] },
+    { nombre: 'Defensa Caro-Kann', bando: 'negras',
+      texto: 'Una defensa muy sólida: c6 prepara d5 con apoyo y deja libre el alfil de c8.',
+      jugadas: [['Peón','e2','e4'],['Peón','c7','c6'],['Peón','d2','d4'],['Peón','d7','d5']] }
+  ];
+
+  const coord = (f, c) => 'abcdefgh'[c] + (8 - f);
+  const casilla = nombre => [8 - Number(nombre[1]), 'abcdefgh'.indexOf(nombre[0])];
+  let apertura = null, paso = 0, timer = null;
+  const btnPlay = document.getElementById('btn-play');
+  const btnAnt = document.getElementById('btn-ant');
+  const btnSig = document.getElementById('btn-sig');
+
+  function detener() {
+    if (timer) clearInterval(timer);
+    timer = null;
+    btnPlay.textContent = 'Reproducir';
+  }
+
+  function tableroEnPaso(n) {
+    let b = posicionInicial();
+    for (let i = 0; i < n; i++) {
+      const [f, c] = casilla(apertura.jugadas[i][1]);
+      const [f2, c2] = casilla(apertura.jugadas[i][2]);
+      b = aplicar(b, f, c, f2, c2);
+    }
+    return b;
+  }
+
+  function irAPaso(n, conAnimacion) {
+    const previo = paso;
+    paso = n;
+    board = tableroEnPaso(n);
+    turn = n % 2 === 0 ? 'blanca' : 'negra';
+    sel = null;
+    destinos = [];
+    ultima = null;
+    if (n > 0) {
+      const [f, c] = casilla(apertura.jugadas[n - 1][1]);
+      const [f2, c2] = casilla(apertura.jugadas[n - 1][2]);
+      ultima = [f, c, f2, c2];
+    }
+    render();
+    if (conAnimacion && n > previo) animar(ultima[0], ultima[1], ultima[2], ultima[3]);
+    if (conAnimacion && n < previo) {
+      const [f, c] = casilla(apertura.jugadas[n][1]);
+      const [f2, c2] = casilla(apertura.jugadas[n][2]);
+      animar(f2, c2, f, c); // la pieza vuelve a su casilla
+    }
+    const total = apertura.jugadas.length;
+    if (n === 0) {
+      info.textContent = 'Posición inicial. Pulsa Siguiente o Reproducir.';
+    } else {
+      const [pieza, desde, hasta] = apertura.jugadas[n - 1];
+      info.textContent = 'Jugada ' + n + ' de ' + total + '. ' + (n % 2 === 1 ? 'Blancas' : 'Negras') + ': ' + pieza + ' ' + desde + ' → ' + hasta;
+    }
+    btnAnt.disabled = n === 0;
+    btnSig.disabled = n === total;
+  }
+
+  function iniciarEstudio(ap) {
+    iniciarPartida();               // dibuja el tablero y cancela cualquier partida
+    juego.dataset.modo = 'estudio';
+    apertura = ap;
+    nota.textContent = ap.nombre + ' (' + ap.bando + '). ' + ap.texto;
+    irAPaso(0, false);
+    mostrar(juego);
+  }
+
+  const lista = document.getElementById('lista-aperturas');
+  APERTURAS.forEach(ap => {
+    const boton = document.createElement('button');
+    boton.className = 'apertura secundario ' + ap.bando;
+    boton.innerHTML = '<span></span><small></small>';
+    boton.firstChild.textContent = ap.nombre;
+    boton.lastChild.textContent = ap.bando;
+    boton.addEventListener('click', () => iniciarEstudio(ap));
+    lista.appendChild(boton);
+  });
+
+  btnSig.addEventListener('click', () => { detener(); irAPaso(paso + 1, true); });
+  btnAnt.addEventListener('click', () => { detener(); irAPaso(paso - 1, true); });
+  btnPlay.addEventListener('click', () => {
+    if (timer) { detener(); return; }
+    const total = apertura.jugadas.length;
+    if (paso >= total) irAPaso(0, false);
+    const avanzar = () => {
+      irAPaso(paso + 1, true);
+      if (paso >= total) detener();
+    };
+    btnPlay.textContent = 'Pausar';
+    avanzar();
+    if (paso < total) timer = setInterval(avanzar, 1100);
+  });
+  document.getElementById('btn-lista').addEventListener('click', () => mostrar(aperturas));
+  document.getElementById('btn-aperturas').addEventListener('click', () => mostrar(aperturas));
+  document.getElementById('btn-volver-menu').addEventListener('click', () => mostrar(inicio));
+
+  // ---------- Menú ----------
+  const barra = document.getElementById('barra-elo');
+  const valorElo = document.getElementById('valor-elo');
+
+  const NIVELES = [[600, 'Principiante'], [1200, 'Aficionado'], [1800, 'Intermedio'], [2300, 'Avanzado'], [Infinity, 'Maestro']];
+  const nombreNivel = document.getElementById('nombre-nivel');
+  const atajos = document.querySelectorAll('.atajo');
+  atajos.forEach(b => b.addEventListener('click', () => { barra.value = b.dataset.elo; actualizarElo(); }));
+
+  function actualizarElo() {
+    elo = Number(barra.value);
+    valorElo.innerHTML = elo + '<small>ELO</small>';
+    nombreNivel.textContent = NIVELES.find(([limite]) => elo < limite)[1];
+    atajos.forEach(b => b.classList.toggle('activo', Number(b.dataset.elo) === elo));
+    barra.style.setProperty('--p', ((elo - 1) / (2850 - 1) * 100) + '%');
+  }
+  barra.addEventListener('input', actualizarElo);
+  actualizarElo();
+
+  document.getElementById('btn-jugar').addEventListener('click', () => {
+    iniciarPartida();
+    mostrar(juego);
+    saludar();
+  });
+  document.getElementById('btn-nueva').addEventListener('click', () => { iniciarPartida(); saludar(); });
+  const btnVoz = document.getElementById('btn-voz');
+  if (!hayVoz) btnVoz.style.display = 'none';
+  const btnCambiarVoz = document.getElementById('btn-cambiar-voz');
+  function actualizarBotonVoz() {
+    if (!hayVoz) { btnCambiarVoz.style.display = 'none'; return; }
+    const lista = vocesEspanolas();
+    btnCambiarVoz.style.display = lista.length > 1 ? '' : 'none';
+    const v = lista.length ? lista[indiceVoz % lista.length] : null;
+    pintarPersonaje(false);   // cuando acaban de cargarse las voces, ajusta el aspecto
+    btnCambiarVoz.textContent = 'Cambiar voz' + (v ? ' (' + v.name.replace(/^Microsoft |^Google /, '').split(' - ')[0] + ')' : '');
+  }
+  btnCambiarVoz.addEventListener('click', () => {
+    indiceVoz++;
+    pintarPersonaje(true);
+    actualizarBotonVoz();
+    vozActiva = true;
+    btnVoz.textContent = 'Voz: activada';
+    hablar('Hola, así sueno yo. ¿Te gusta mi voz?');
+  });
+  if (hayVoz) { speechSynthesis.onvoiceschanged = actualizarBotonVoz; }
+  actualizarBotonVoz();
+  btnVoz.addEventListener('click', () => {
+    vozActiva = !vozActiva;
+    btnVoz.textContent = 'Voz: ' + (vozActiva ? 'activada' : 'desactivada');
+    if (!vozActiva) detenerVoz();
+  });
+  document.getElementById('btn-menu').addEventListener('click', () => mostrar(inicio));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') mostrar(inicio);
+  });
+</script>
+
+</body>
+</html>
